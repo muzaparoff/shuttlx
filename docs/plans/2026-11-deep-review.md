@@ -27,7 +27,7 @@ Each wave is planned, built on both platforms, shown to the owner and committed 
 | 2. Trust | T1 remove CloudKit session sync | iOS | S | Hard to reverse for the few users still signed in from an old build: their cloud copies stop updating, and the local history stays. Announce it in the release notes. |
 | 3. Watch pages | R7 (= watch plan step 3), R8, D5 | watch | M | Ships with Wave 5 C2c, as already planned. Then watch plan steps 4-6 as written. |
 | 4. Signature ring | D1 | Shared + iOS + watch | M | Move `GlassRingProgress` from the widgets to `Shared/`. Weekly goal shown as "92 of 150 min", never red. |
-| 5. After the workout | R2 one-line story, R3 time in zone | iOS + Shared | M | `Shared/WorkoutStory.swift` (pure, tested). Describe only. |
+| 5. After the workout | R2 one-line story, R3 time in zone | iOS + Shared | M | **Done 2026-11-12 (Wave 5, not committed).** `Shared/WorkoutStory.swift` + `Shared/ZoneTime.swift` (pure, tested). Describe only. |
 | 6. Heart Recovery data | H1 write HRR to Health, H2 8-week trend card | watch + iOS | M | H1 device check first: can an app write `heartRateRecoveryOneMinute`? |
 | 7. Apple data | A1 resting + walking HR, A2 walking speed + 6-minute walk, A6 background import | iOS | M | Read-only. A6 adds the `healthkit.background-delivery` entitlement (hourly). |
 | 8. Ladders | R1 "Walk 30 minutes", "Walk to Run" | Shared + iOS + watch | M | Built on `TrainingPlan` / `BuiltInPlans`. |

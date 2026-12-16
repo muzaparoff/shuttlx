@@ -43,6 +43,9 @@ struct SessionDetailView: View {
                         if let heartRate {
                             HeartRateLine(series: heartRate, start: session.startDate,
                                           end: session.endDate ?? session.startDate.addingTimeInterval(session.duration))
+                            ZoneTimeBar(series: heartRate, start: session.startDate,
+                                        end: session.endDate ?? session.startDate.addingTimeInterval(session.duration))
+                                .id("zoneBar")
                         }
                     }
                     VStack(spacing: 0) {
@@ -79,6 +82,10 @@ struct SessionDetailView: View {
             if ProcessInfo.processInfo.environment["SHUTTLX_SCROLL_SPLITS"] == "1" {
                 try? await Task.sleep(for: .seconds(1))
                 proxy.scrollTo("splitsCard", anchor: .top)
+            }
+            if ProcessInfo.processInfo.environment["SHUTTLX_SCROLL_ZONES"] == "1" {
+                try? await Task.sleep(for: .seconds(2))
+                proxy.scrollTo("zoneBar", anchor: .center)
             }
             if ProcessInfo.processInfo.environment["SHUTTLX_SCROLL_BOTTOM"] == "1" {
                 try? await Task.sleep(for: .seconds(1))
@@ -119,6 +126,20 @@ struct SessionDetailView: View {
         return "\(day) \u{00B7} \(TodayFormat.clock(session.startDate))\u{2013}\(TodayFormat.clock(end))"
     }
 
+    /// One-line story (`WorkoutStory`). The stored part shows at once; the limit sentence is appended when the
+    /// Health readings have loaded and a limit is in force (it is the same number the chart card shows).
+    private var story: String {
+        let s = current
+        let outdoorDistance = s.sessionMode != .gymRecovery && s.sportType != .elliptical && s.sportType != .crossTraining
+        var text = WorkoutStory.summary(duration: s.duration, segments: s.segments,
+                                        distanceKm: outdoorDistance ? s.distance : nil, unit: .current)
+        if let heartRate, let limit = currentHeartLimit(),
+           let pct = LimitVerdict.percentUnder(heartRate.points.map(\.bpm), limit: limit) {
+            text += " " + WorkoutStory.verdict(percentUnder: pct)
+        }
+        return text
+    }
+
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(session.timelineName)
@@ -127,6 +148,11 @@ struct SessionDetailView: View {
             Text(timeRange)
                 .font(ShuttlXFont.cardSubtitle)
                 .foregroundStyle(ShuttlXColor.textSecondary)
+            Text(story)
+                .font(ShuttlXFont.cardSubtitle)
+                .foregroundStyle(ShuttlXColor.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
             if session.importedFromHealth == true {
                 Label("From Health", systemImage: "heart.text.square")
                     .font(ShuttlXFont.cardCaption.weight(.medium))
@@ -353,6 +379,61 @@ private struct EffortEditSheet: View {
     }
 }
 
+/// Resolved limit (own or estimated), nil with effort only / no age.
+@MainActor private func currentHeartLimit() -> Int? {
+    #if DEBUG
+    // Screenshot seam: SHUTTLX_DEMO_LIMIT=<bpm> stands in for a saved limit (the simulator has none).
+    if let raw = ProcessInfo.processInfo.environment["SHUTTLX_DEMO_LIMIT"], let v = Int(raw) { return v }
+    #endif
+    return HeartSafetySettings.load().effectiveUpperLimit(age: DeviceManager.shared.userAge)
+}
+
+/// Time in EASY / STEADY / HARD from the Health readings (`ZoneTime`), at 70 % / 90 % of TODAY's limit, one stacked
+/// bar plus words (colour never carries the meaning alone; no red). Hidden without a limit or without readings.
+private struct ZoneTimeBar: View {
+    let series: HeartRateSeries
+    let start: Date
+    let end: Date
+    private let limit = currentHeartLimit()
+
+    private var zones: [(word: String, time: TimeInterval, color: Color)]? {
+        guard let limit, let r = ZoneTime.compute(samples: series.samples, limit: limit, start: start, end: end) else { return nil }
+        return [("Easy", r.easy, ShuttlXColor.running.opacity(0.4)),
+                ("Steady", r.steady, ShuttlXColor.running),
+                ("Hard", r.hard, ShuttlXColor.walking)]
+    }
+
+    var body: some View {
+        if let zones {
+            let total = zones.map(\.time).reduce(0, +)
+            let spoken = zones.map { "\($0.word) \(WorkoutStory.minutes($0.time))" }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Time in each zone, with your current limit")
+                    .font(ShuttlXFont.cardCaption)
+                    .foregroundStyle(ShuttlXColor.textSecondary)
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        ForEach(zones.indices, id: \.self) { i in
+                            if zones[i].time > 0 {
+                                zones[i].color.frame(width: max(2, (geo.size.width - 4) * zones[i].time / total))
+                            }
+                        }
+                    }
+                    .clipShape(Capsule())
+                }
+                .frame(height: 14)
+                Text(spoken.joined(separator: " \u{00B7} "))
+                    .font(ShuttlXFont.cardSubtitle.monospacedDigit())
+                    .foregroundStyle(ShuttlXColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Time in each zone with your current limit. " + spoken.joined(separator: ", "))
+        }
+    }
+}
+
 /// Heart-rate chart under the ribbon: y axis, the user's limit as a dashed line, the part above it shaded,
 /// and (only when a limit is in force) a one-line verdict. Samples come from Health (`SessionHeartRateLoader`).
 /// ponytail: the verdict counts the ~150 time buckets (averages), so a short spike inside one bucket is not counted.
@@ -360,14 +441,7 @@ private struct HeartRateLine: View {
     let series: HeartRateSeries
     let start: Date
     let end: Date
-    /// Resolved limit (own or estimated), nil with effort only / no age.
-    private let limit: Int? = {
-        #if DEBUG
-        // Screenshot seam: SHUTTLX_DEMO_LIMIT=<bpm> stands in for a saved limit (the simulator has none).
-        if let raw = ProcessInfo.processInfo.environment["SHUTTLX_DEMO_LIMIT"], let v = Int(raw) { return v }
-        #endif
-        return HeartSafetySettings.load().effectiveUpperLimit(age: DeviceManager.shared.userAge)
-    }()
+    private let limit: Int? = currentHeartLimit()
 
     private var verdict: String? {
         guard let limit, let pct = LimitVerdict.percentUnder(series.points.map(\.bpm), limit: limit) else { return nil }

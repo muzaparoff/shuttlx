@@ -15,6 +15,8 @@ struct HeartRateSeries: Equatable {
     let points: [Point]
     let average: Double
     let peak: Double
+    /// Raw readings for the time-in-zone bar (memory only, never stored).
+    var samples: [ZoneTime.Sample] = []
 }
 
 enum SessionHeartRateLoader {
@@ -61,7 +63,24 @@ enum SessionHeartRateLoader {
             }
             store.execute(query)
         }
-        return series(buckets)
+
+        var result = series(buckets)
+        result?.samples = await rawSamples(type: type, unit: unit, predicate: predicate)
+        return result
+    }
+
+    private static func rawSamples(type: HKQuantityType, unit: HKUnit, predicate: NSPredicate) async -> [ZoneTime.Sample] {
+        await withCheckedContinuation { cont in
+            let q = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, results, error in
+                if let error { logger.info("HR sample query failed: \(error.localizedDescription, privacy: .public)") }
+                let out = ((results as? [HKQuantitySample]) ?? []).map {
+                    ZoneTime.Sample(date: $0.startDate, bpm: $0.quantity.doubleValue(for: unit))
+                }
+                cont.resume(returning: out)
+            }
+            HKHealthStore().execute(q)
+        }
     }
 
     private static func series(_ buckets: [(Date, Double, Double)]) -> HeartRateSeries? {
@@ -83,7 +102,16 @@ enum SessionHeartRateLoader {
             let wobble = sin(Double(i) * 0.7) * 3 + sin(Double(i) * 0.23) * 2
             return (t, base + wobble, base + wobble + 4)
         }
-        return series(buckets)
+        var result = series(buckets)
+        // One reading every 5 s from the same shape, so the zone bar has data in the simulator.
+        let count = Int(total / 5)
+        result?.samples = (0..<count).map { i in
+            let t = start.addingTimeInterval(Double(i) * 5)
+            let seg = session.segments.first { $0.startDate <= t && t < ($0.endDate ?? t) }
+            let base = seg?.averageHeartRate ?? session.averageHeartRate ?? 130
+            return ZoneTime.Sample(date: t, bpm: base + sin(Double(i) * 0.31) * 9 + sin(Double(i) * 0.05) * 6)
+        }
+        return result
     }
     #endif
 }
