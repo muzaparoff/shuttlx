@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.18.0",
+  "date": "2026-12-16",
+  "notes": [
+   {
+    "type": "feat",
+    "text": "One-line workout story and time in Easy / Steady / Hard"
+   }
+  ],
+  "summary": "What's New in ShuttlX\n\n- One calm Clean theme across iPhone and Apple Watch.\n- Improved Apple Watch workout performance and battery efficiency\n- Training plan progress tracking refinements\n- Bug fixes and stability improvements\n\nThank you for training with ShuttlX. If you enjoy the app, a quick rating helps other runners find it."
+ },
+ {
   "version": "1.17.0",
   "date": "2026-11-10",
   "notes": [
