@@ -13,21 +13,20 @@ struct ShuttlXLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     LATimer(state: state)
-                        .font(.system(size: 30, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(state.isPaused ? .secondary : .primary)
+                        .font(.system(size: 30, weight: .semibold, design: .rounded))
+                        .foregroundStyle(state.isPaused ? Color.secondary : LAStyle.timeYellow)
                         .widgetURL(Self.url)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if state.heartRate > 0 {
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text("\(state.heartRate)")
-                                .font(.system(size: 24, weight: .bold))
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
                                 .foregroundStyle(LAStyle.heartRed)
-                            Text("bpm").font(.system(size: 11)).opacity(0.7)
+                            Text("bpm").font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(LAStyle.heartRed.opacity(0.7))
                             if let zone = state.zoneWord {
-                                Text(zone)
-                                    .font(.system(size: 12, weight: .heavy))
-                                    .foregroundStyle(LAStyle.zoneColor(zone))
+                                LACapsule(word: zone, size: 11)
                                     .padding(.leading, 4)
                             }
                         }
@@ -48,14 +47,15 @@ struct ShuttlXLiveActivity: Widget {
                         .font(.system(size: 9))
                         .foregroundStyle(state.isPaused ? Color.orange : LAStyle.color(state.currentActivity))
                     LATimer(state: state)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(state.isPaused ? Color.secondary : LAStyle.timeYellow)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: 52, alignment: .leading)
                 }
             } compactTrailing: {
                 if state.heartRate > 0 {
                     Text("♥ \(state.heartRate)")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(LAStyle.heartRed)
                 }

@@ -48,12 +48,21 @@ struct LiveWorkoutCard: View {
         }
     }
 
-    private var summaryLine: String {
-        var parts: [String] = []
-        if sharedData.liveDistance > 0 { parts.append(FormattingUtils.formatDistance(sharedData.liveDistance, unit: .current)) }
-        if sharedData.livePace > 0 { parts.append(FormattingUtils.formatPaceWithUnit(sharedData.livePace, unit: .current)) }
-        if sharedData.liveCalories > 0 { parts.append("\u{2248} \(sharedData.liveCalories) cal estimate") }
-        return parts.joined(separator: " \u{00B7} ")
+    /// Distance, pace and energy, each in its metric colour (V1.1).
+    private var summaryLine: Text? {
+        var parts: [Text] = []
+        if sharedData.liveDistance > 0 {
+            parts.append(Text(FormattingUtils.formatDistance(sharedData.liveDistance, unit: .current)).foregroundStyle(ShuttlXColor.distanceText))
+        }
+        if sharedData.livePace > 0 {
+            parts.append(Text(FormattingUtils.formatPaceWithUnit(sharedData.livePace, unit: .current)).foregroundStyle(ShuttlXColor.paceText))
+        }
+        if sharedData.liveCalories > 0 {
+            parts.append(Text("\u{2248} \(sharedData.liveCalories) cal estimate").foregroundStyle(ShuttlXColor.caloriesText))
+        }
+        guard var line = parts.first else { return nil }
+        for p in parts.dropFirst() { line = line + Text(" \u{00B7} ").foregroundStyle(ShuttlXColor.textSecondary) + p }
+        return line
     }
 
     private var zoneWord: String? {
@@ -141,27 +150,23 @@ struct LiveWorkoutCard: View {
                 Text(FormattingUtils.formatTimer(sharedData.liveElapsedTime))
                     .font(ShuttlXFont.timerDisplay)
                     .contentTransition(.numericText())
-                    .foregroundStyle(isStale ? ShuttlXColor.textSecondary : ShuttlXColor.textPrimary)
+                    .foregroundStyle(isStale ? ShuttlXColor.textSecondary : ShuttlXColor.timeText)
                 Spacer()
                 if sharedData.liveHeartRate > 0 {
                     VStack(alignment: .trailing, spacing: 0) {
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text("\(sharedData.liveHeartRate)")
                                 .font(ShuttlXFont.metricMedium.monospacedDigit())
-                                .foregroundStyle(ShuttlXColor.heartRate)
+                                .foregroundStyle(ShuttlXColor.heartText)
                                 .contentTransition(.numericText())
-                            Text("bpm").font(ShuttlXFont.cardCaption).foregroundStyle(ShuttlXColor.textSecondary)
+                            Text("bpm").font(ShuttlXFont.cardCaption).foregroundStyle(ShuttlXColor.heartText.opacity(0.7))
                         }
-                        if let zoneWord {
-                            Text(zoneWord)
-                                .font(ShuttlXFont.cardCaption.weight(.heavy))
-                                .foregroundStyle(zoneWord == "HARD" ? ShuttlXColor.ctaDestructive : ShuttlXColor.accentText)
-                        }
+                        if let zoneWord { StatusCapsule(zoneWord: zoneWord) }
                     }
                 }
             }
-            if !summaryLine.isEmpty {
-                Text(summaryLine).font(ShuttlXFont.cardCaption.monospacedDigit()).foregroundStyle(ShuttlXColor.textSecondary)
+            if let summaryLine {
+                summaryLine.font(ShuttlXFont.cardCaption.monospacedDigit())
             }
             HStack(spacing: 8) {
                 pillButton(sharedData.liveIsPaused ? "Resume" : "Pause",

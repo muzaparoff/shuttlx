@@ -55,9 +55,6 @@ struct ElevationProfileView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Elevation")
-                .font(ShuttlXFont.sectionHeader)
-
             if elevationData.count >= 2 {
                 Chart(elevationData) { point in
                     AreaMark(

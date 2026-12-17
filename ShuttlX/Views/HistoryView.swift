@@ -303,15 +303,16 @@ struct HistoryDayRow: View {
                 Text(session.timelineName)
                     .font(ShuttlXFont.cardSubtitle.weight(.semibold))
                     .foregroundStyle(ShuttlXColor.textPrimary)
-                Text(sub)
+                (Text(TodayFormat.clock(session.startDate) + " \u{00B7} ").foregroundStyle(ShuttlXColor.textSecondary)
+                 + Text(TodayFormat.short(session.duration)).foregroundStyle(ShuttlXColor.timeText)
+                 + Text(" \u{00B7} " + TodayFormat.activitySummary(segs)).foregroundStyle(ShuttlXColor.textSecondary))
                     .font(ShuttlXFont.cardCaption.monospacedDigit())
-                    .foregroundStyle(ShuttlXColor.textSecondary)
             }
             Spacer(minLength: 6)
             if let km {
                 Text(km)
                     .font(ShuttlXFont.cardSubtitle.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(ShuttlXColor.textPrimary)
+                    .foregroundStyle(ShuttlXColor.distanceText)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 8)

@@ -118,9 +118,10 @@ struct ShuttlXWatchApp: App {
                         } else {
                             workoutManager.applyPreviewSnapshot()
                         }
-                        // SHUTTLX_SNAPSHOT_GYM=idle|work|rest: the gym recovery page in that state.
+                        // SHUTTLX_SNAPSHOT_GYM=idle|work|rest: the gym recovery page in that state
+                        // (total time = SHUTTLX_SNAPSHOT_ELAPSED when set, else 14:32).
                         if let gym = env["SHUTTLX_SNAPSHOT_GYM"] {
-                            workoutManager.applyGymPreviewSnapshot(state: gym)
+                            workoutManager.applyGymPreviewSnapshot(state: gym, elapsed: freeRunElapsed)
                         }
                         if let hrOverride { workoutManager.heartRate = hrOverride }
                         if let paceOverride {

@@ -33,9 +33,9 @@ struct OnboardingView: View {
         // The estimate is the default, so Done is enabled as soon as the age is known; a saved own limit wins.
         _limitChoice = State(initialValue: h.effortOnly ? .effortOnly : h.upperLimit != nil ? .doctor : .estimate)
         #if DEBUG
-        // Screenshot seam: SHUTTLX_ONBOARDING_STEP=2|3 opens that step directly.
+        // Screenshot seam: SHUTTLX_ONBOARDING_STEP=1...4 opens "Step N of 4" directly (page index N - 1, B12).
         if let raw = ProcessInfo.processInfo.environment["SHUTTLX_ONBOARDING_STEP"], let step = Int(raw) {
-            _currentPage = State(initialValue: step <= 1 ? 0 : min(step, 3))
+            _currentPage = State(initialValue: min(max(step - 1, 0), 3))
         }
         // Screenshot seam: SHUTTLX_DEMO_LIMIT=<bpm> pre-fills the doctor limit.
         if let raw = ProcessInfo.processInfo.environment["SHUTTLX_DEMO_LIMIT"], let v = Int(raw) {
@@ -166,7 +166,8 @@ struct OnboardingView: View {
             } label: {
                 Text("Skip for Now")
                     .font(ShuttlXFont.cardSubtitle)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ShuttlXColor.textSecondary)
+                    .frame(minHeight: 44)
             }
             .accessibilityHint("Skip health access. Enable later in Settings.")
 

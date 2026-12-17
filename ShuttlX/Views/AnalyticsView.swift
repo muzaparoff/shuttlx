@@ -135,7 +135,16 @@ struct AnalyticsView: View {
     }
 
     @ViewBuilder private var hrZonesCards: some View {
-        HRZoneChart(zones: dataManager.heartRateZones(for: sessions))
+        if let shares = HRZoneChart.shares(sessions: sessions, limit: currentHeartLimit()) {
+            HRZoneChart(shares: shares)
+        } else {
+            Text("Set a heart limit to see your time in each zone.")
+                .font(ShuttlXFont.cardSubtitle)
+                .foregroundStyle(ShuttlXColor.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .timelineCard()
+        }
         paceZoneChart
     }
 
@@ -515,7 +524,9 @@ struct AnalyticsView: View {
                         value: FormattingUtils.formatPace(pace, unit: .current),
                         date: records.fastestKmDate,
                         icon: "hare.fill",
-                        color: ShuttlXColor.running
+                        color: ShuttlXColor.metricPace,
+                        textColor: ShuttlXColor.paceText,
+                        spoken: TodayFormat.spokenPace(pace, unit: .current) + " per \(DistanceUnit.current.name)"
                     )
                 }
 
@@ -525,7 +536,8 @@ struct AnalyticsView: View {
                         value: FormattingUtils.formatDistance(dist, unit: .current),
                         date: records.mostDistanceDate,
                         icon: "road.lanes",
-                        color: ShuttlXColor.steps
+                        color: ShuttlXColor.metricDistance,
+                        textColor: ShuttlXColor.distanceText
                     )
                 }
 
@@ -535,7 +547,8 @@ struct AnalyticsView: View {
                         value: FormattingUtils.formatDuration(dur),
                         date: records.longestDurationDate,
                         icon: "clock.fill",
-                        color: ShuttlXColor.pace
+                        color: ShuttlXColor.metricTime,
+                        textColor: ShuttlXColor.timeText
                     )
                 }
 
@@ -545,7 +558,8 @@ struct AnalyticsView: View {
                         value: "\(Int(hr)) bpm",
                         date: records.highestAvgHRDate,
                         icon: "heart.fill",
-                        color: ShuttlXColor.heartRate
+                        color: ShuttlXColor.metricHeartRate,
+                        textColor: ShuttlXColor.heartText
                     )
                 }
             }
@@ -607,12 +621,11 @@ struct AnalyticsView: View {
         }
     }
 
+    /// V1.1: pace bands are shades of the pace green (fastest band strongest), not a rainbow.
     private func paceZoneBarColor(zone: String, chartStyle: ThemeChartStyle) -> Color {
-        // The live chart style keeps the stock pace zone colors
-        switch chartStyle.barShape {
-        case .roundedSwiftCharts:
-            return ShuttlXColor.forPaceZone(zone)
-        }
+        let order = ["Interval", "Threshold", "Tempo", "Moderate", "Easy"]
+        let i = order.firstIndex(of: zone) ?? order.count - 1
+        return ShuttlXColor.metricPace.opacity(1.0 - 0.17 * Double(i))
     }
 
     // MARK: - Elevation Section
@@ -683,6 +696,8 @@ private struct PRCard: View {
     let date: Date?
     let icon: String
     let color: Color
+    var textColor: Color = ShuttlXColor.textPrimary
+    var spoken: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -698,6 +713,7 @@ private struct PRCard: View {
 
             Text(value)
                 .font(ShuttlXFont.prValue)
+                .foregroundStyle(textColor)
                 .minimumScaleFactor(0.7)
                 .lineLimit(1)
 
@@ -711,7 +727,7 @@ private struct PRCard: View {
         .padding(12)
         .timelineCard()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(value)")
+        .accessibilityLabel("\(title): \(spoken ?? value)")
     }
 }
 

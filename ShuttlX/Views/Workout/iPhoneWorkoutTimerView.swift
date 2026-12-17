@@ -24,6 +24,8 @@ struct iPhoneWorkoutTimerView: View {
     @State private var showingCancelConfirmation = false
 
     @Environment(ThemeManager.self) private var themeManager
+    /// Decoded once (and on appear), not on every redraw.
+    @State private var heart = HeartSafetySettings.load()
 
     var body: some View {
         ZStack {
@@ -48,6 +50,7 @@ struct iPhoneWorkoutTimerView: View {
             }
         }
         .themedScreenBackground()
+        .onAppear { heart = HeartSafetySettings.load() }
         .alert("Finish Workout", isPresented: $showingFinishConfirmation) {
             Button("Save & Finish") {
                 _ = controller.finish()
@@ -131,9 +134,9 @@ struct iPhoneWorkoutTimerView: View {
     private var elapsedTimerHero: some View {
         VStack(spacing: 4) {
             Text(FormattingUtils.formatTimer(controller.elapsedTime))
-                .font(.system(size: 88, weight: .bold, design: .monospaced))
+                .font(.system(size: 88, weight: .bold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(ShuttlXColor.textPrimary)
+                .foregroundStyle(ShuttlXColor.timeText)
                 .contentTransition(.numericText())
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
@@ -160,46 +163,37 @@ struct iPhoneWorkoutTimerView: View {
         }()
         let remaining = engine?.currentStepTimeRemaining ?? 0
 
-        return VStack(spacing: 8) {
-            // Countdown + phase pill on the same row — paired so the user
-            // sees both decision-critical bits (remaining time + which phase
-            // they're in) in a single glance.
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(FormattingUtils.formatTimer(max(0, remaining)))
-                    .font(.system(size: 104, weight: .bold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(stepText)
-                    .contentTransition(.numericText())
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                if let engine = engine, let step = engine.currentStep {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Circle().fill(stepColor).frame(width: 7, height: 7)
-                            Text(displayName(for: step.type).uppercased())
-                                .font(ShuttlXFont.cardCaption.weight(.bold))
-                                .foregroundStyle(stepText)
-                        }
-                        Text("\(engine.currentStepIndex + 1)/\(engine.totalStepsCount)")
-                            .font(ShuttlXFont.cardCaption)
-                            .foregroundStyle(ShuttlXColor.textSecondary)
-                            .monospacedDigit()
+        return VStack(spacing: 10) {
+            // Step capsule above the countdown: which phase and which step of how many.
+            if let engine = engine, let step = engine.currentStep {
+                StatusCapsule(title: "\(displayName(for: step.type).uppercased()) \(engine.currentStepIndex + 1)/\(engine.totalStepsCount)",
+                              color: stepColor, textColor: stepText, font: ShuttlXFont.cardTitle)
+                    .accessibilityHidden(true)
+            }
+            Text(FormattingUtils.formatTimer(max(0, remaining)))
+                .font(.system(size: 104, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(stepText)
+                .contentTransition(.numericText())
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+
+            if let engine = engine, engine.totalStepsCount <= 12 {
+                stepDots(engine: engine, color: stepColor)
+            } else {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(stepColor.opacity(0.15))
+                        Capsule()
+                            .fill(stepColor)
+                            .frame(width: max(0, proxy.size.width * progress))
+                            .animation(.ifAllowed(.linear(duration: 1)), value: progress)
                     }
                 }
+                .frame(height: 6)
+                .frame(maxWidth: 280)
             }
-
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(stepColor.opacity(0.15))
-                    Capsule()
-                        .fill(stepColor)
-                        .frame(width: max(0, proxy.size.width * progress))
-                        .animation(.ifAllowed(.linear(duration: 1)), value: progress)
-                }
-            }
-            .frame(height: 6)
-            .frame(maxWidth: 280)
 
             // Next-step preview
             if let next = engine?.nextStep {
@@ -228,6 +222,19 @@ struct iPhoneWorkoutTimerView: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 
+    /// One dot per step: done = filled, current = ring, ahead = faint. Fewer than 13 steps only.
+    private func stepDots(engine: IntervalEngine, color: Color) -> some View {
+        HStack(spacing: 8) {
+            ForEach(0..<engine.totalStepsCount, id: \.self) { i in
+                Circle()
+                    .fill(i <= engine.currentStepIndex ? color : color.opacity(0.2))
+                    .frame(width: i == engine.currentStepIndex ? 12 : 9, height: i == engine.currentStepIndex ? 12 : 9)
+            }
+        }
+        .frame(height: 14)
+        .accessibilityHidden(true)
+    }
+
     /// Gym-recovery hero — single unified layout in every state (Sprint 7
     /// redesign). HR is permanently the largest number on screen; the state
     /// pill above + station/rest clock under it communicate "where in the
@@ -238,14 +245,14 @@ struct iPhoneWorkoutTimerView: View {
         let isRest = controller.recoveryState == .rest
 
         return VStack(spacing: 10) {
-            // State pill — READY / STATION N · station-elapsed / REST · rest-elapsed
+            // State capsule — READY / SET N · set-elapsed / REST · rest-elapsed
             recoveryStatePill
 
-            // HR hero — 104pt in every state (the audit's #1 ask)
+            // HR hero — 104pt in every state
             Text(bpm > 0 ? "\(bpm)" : "—")
-                .font(.system(size: 104, weight: .bold, design: .monospaced))
+                .font(.system(size: 104, weight: .heavy, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(bpm > 0 ? ShuttlXColor.hrText(bpm) : ShuttlXColor.textSecondary)
+                .foregroundStyle(bpm > 0 ? ShuttlXColor.heartText : ShuttlXColor.textSecondary)
                 .contentTransition(.numericText())
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
@@ -254,8 +261,7 @@ struct iPhoneWorkoutTimerView: View {
                 Text("BPM")
                     .font(ShuttlXFont.cardCaption.weight(.bold))
                     .foregroundStyle(ShuttlXColor.textSecondary)
-                HRZoneArc(zone: hrZoneNumber(bpm))
-                    .frame(width: 44, height: 22)
+                if let word = zoneWord(bpm) { StatusCapsule(zoneWord: word) }
                 // Recovering arrow during rest (green when HR safely back in Z1/Z2)
                 if isRest && bpm > 0, let safe = isHRSafe(bpm) {
                     Image(systemName: "arrow.down")
@@ -291,33 +297,23 @@ struct iPhoneWorkoutTimerView: View {
             case .idle:
                 return ("READY", ShuttlXColor.textSecondary, ShuttlXColor.textSecondary)
             case .work:
-                return (
-                    "STATION \(controller.recoverySetNumber) · \(FormattingUtils.formatTimer(controller.stationElapsedTime))",
-                    ShuttlXColor.ctaPrimary, ShuttlXColor.accentText
-                )
+                return ("SET \(controller.recoverySetNumber) \u{00B7} \(FormattingUtils.formatTimer(controller.stationElapsedTime))",
+                        ShuttlXColor.ctaPrimary, ShuttlXColor.accentText)
             case .rest:
-                return (
-                    "REST · \(FormattingUtils.formatTimer(controller.restElapsedTime))",
-                    ShuttlXColor.ctaWarning, ShuttlXColor.warningText
-                )
+                // Rest length in cyan, not graded.
+                return ("REST \u{00B7} \(FormattingUtils.formatTimer(controller.restElapsedTime))",
+                        ShuttlXColor.metricDistance, ShuttlXColor.distanceText)
             }
         }()
-        return HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(text)
-                .font(ShuttlXFont.cardTitle.monospacedDigit())
-                .foregroundStyle(textColor)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(color.opacity(0.12)))
+        return StatusCapsule(title: text, color: color, textColor: textColor, font: ShuttlXFont.cardTitle)
+            .padding(.vertical, 3)
     }
 
     private var recoveryStateA11yLabel: String {
         switch controller.recoveryState {
-        case .idle: return "ready to start a station"
-        case .work: return "on station \(controller.recoverySetNumber)"
-        case .rest: return "resting between stations"
+        case .idle: return "ready to start a set"
+        case .work: return "on set \(controller.recoverySetNumber)"
+        case .rest: return "resting between sets"
         }
     }
 
@@ -340,13 +336,13 @@ struct iPhoneWorkoutTimerView: View {
             heartRateCard
             metricCard(label: "DIST",
                        value: FormattingUtils.formatDistance(controller.totalDistance, unit: .current),
-                       color: ShuttlXColor.accentText)
+                       color: ShuttlXColor.distanceText)
             metricCard(label: "PACE",
                        value: controller.currentPace.map { FormattingUtils.formatPaceWithUnit($0, unit: .current) } ?? "—",
-                       color: ShuttlXColor.pace)
+                       color: ShuttlXColor.paceText)
             metricCard(label: "STEPS",
                        value: "\(controller.totalSteps)",
-                       color: ShuttlXColor.steps)
+                       color: ShuttlXColor.textPrimary)
         }
     }
 
@@ -356,16 +352,16 @@ struct iPhoneWorkoutTimerView: View {
             HStack(spacing: 10) {
                 metricCard(label: "DIST",
                            value: FormattingUtils.formatDistance(controller.totalDistance, unit: .current),
-                           color: ShuttlXColor.accentText,
+                           color: ShuttlXColor.distanceText,
                            compact: true)
                 metricCard(label: "PACE",
                            value: controller.currentPace.map { FormattingUtils.formatPaceWithUnit($0, unit: .current) } ?? "—",
-                           color: ShuttlXColor.pace,
+                           color: ShuttlXColor.paceText,
                            compact: true)
             }
             metricCard(label: "TIME",
                        value: FormattingUtils.formatTimer(controller.elapsedTime),
-                       color: ShuttlXColor.textPrimary)
+                       color: ShuttlXColor.timeText)
         }
     }
 
@@ -378,20 +374,17 @@ struct iPhoneWorkoutTimerView: View {
         let noSource = monitor.noSourceDetected
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: noSource ? "heart.slash.fill" : "heart.fill")
-                .foregroundStyle(noSource ? ShuttlXColor.textSecondary : ShuttlXColor.heartRate)
+                .foregroundStyle(noSource ? ShuttlXColor.textSecondary : ShuttlXColor.metricHeartRate)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(bpm > 0 ? "\(bpm)" : "—")
                         .font(ShuttlXFont.metricMedium)
                         .monospacedDigit()
-                        .foregroundStyle(bpm > 0
-                                         ? ShuttlXColor.hrText(bpm)
-                                         : ShuttlXColor.textSecondary)
+                        .foregroundStyle(bpm > 0 ? ShuttlXColor.heartText : ShuttlXColor.textSecondary)
                     Text("BPM")
                         .font(ShuttlXFont.cardCaption.weight(.semibold))
-                        .foregroundStyle(ShuttlXColor.textSecondary)
-                    HRZoneArc(zone: hrZoneNumber(bpm))
-                        .frame(width: 44, height: 22)
+                        .foregroundStyle(bpm > 0 ? ShuttlXColor.heartText.opacity(0.7) : ShuttlXColor.textSecondary)
+                    if let word = zoneWord(bpm) { StatusCapsule(zoneWord: word) }
                 }
                 // Three source states:
                 //   1. Got a sample → show device name (Apple Watch / Powerbeats Pro 2 / AirPods Pro 3 / strap)
@@ -419,7 +412,7 @@ struct iPhoneWorkoutTimerView: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .themedCard(accent: noSource ? ShuttlXColor.textSecondary : ShuttlXColor.heartRate)
+        .themedCard(accent: noSource ? ShuttlXColor.textSecondary : ShuttlXColor.metricHeartRate)
         .accessibilityElement(children: .combine)
         .accessibilityLabel({
             if bpm > 0 {
@@ -456,7 +449,7 @@ struct iPhoneWorkoutTimerView: View {
 
     private var controlsBar: some View {
         VStack(spacing: 12) {
-            // Gym Recovery only — two stacked station buttons (Start/End) above the
+            // Gym Recovery only — two stacked set buttons (Start/End) above the
             // global Pause/Finish/Cancel row. Mutually exclusive: only one enabled
             // at a time based on the segmenter state.
             if controller.mode == .gymRecovery {
@@ -468,7 +461,7 @@ struct iPhoneWorkoutTimerView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "play.fill")
-                        Text("Start Station")
+                        Text("Start Set")
                             .font(ShuttlXFont.cardTitle)
                     }
                     .frame(maxWidth: .infinity)
@@ -478,17 +471,17 @@ struct iPhoneWorkoutTimerView: View {
                     .overlay(canStartStation ? nil : Capsule().stroke(ShuttlXColor.surfaceBorder, lineWidth: 1))
                 }
                 .disabled(!canStartStation)
-                .accessibilityLabel("Start Station")
+                .accessibilityLabel("Start Set")
                 .accessibilityHint(controller.recoveryState == .rest
-                                   ? "Begins the next station and records this rest period"
-                                   : "Begins station 1 of your gym recovery workout")
+                                   ? "Begins the next set and records this rest period"
+                                   : "Begins set 1 of your gym recovery workout")
 
                 Button {
                     controller.manualEndStation()
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "stop.fill")
-                        Text("End Station")
+                        Text("End Set")
                             .font(ShuttlXFont.cardTitle)
                     }
                     .frame(maxWidth: .infinity)
@@ -498,8 +491,8 @@ struct iPhoneWorkoutTimerView: View {
                     .overlay(canEndStation ? nil : Capsule().stroke(ShuttlXColor.surfaceBorder, lineWidth: 1))
                 }
                 .disabled(!canEndStation)
-                .accessibilityLabel("End Station")
-                .accessibilityHint("Ends the current station and starts a rest period with HRR captures")
+                .accessibilityLabel("End Set")
+                .accessibilityHint("Ends the current set and starts a rest period with HRR captures")
             }
 
             // Global controls: labelled bars (no icon-only buttons). Discard lives in the "…" menu in the header.
@@ -554,27 +547,23 @@ struct iPhoneWorkoutTimerView: View {
         return stepColor(for: step.type)
     }
 
-    /// EASY (< 70 % of the user's resolved heart limit, same rule as the zone word). nil when no limit can be
-    /// resolved (no limit, no age): the arrow is hidden rather than judged against a guess.
-    private func isHRSafe(_ bpm: Int) -> Bool? {
+    /// EASY / STEADY / HARD from the resolved heart limit (same rule as the watch). nil with no reading, or no limit and no age.
+    private func zoneWord(_ bpm: Int) -> String? {
         guard bpm > 0 else { return nil }
-        let word = HeartSafetySettings.load().zoneWord(hr: bpm, age: DeviceManager.shared.userAge)
-        return word.map { $0 == "EASY" }
+        return heart.zoneWord(hr: bpm, age: DeviceManager.shared.userAge)
+    }
+
+    private func isHRSafe(_ bpm: Int) -> Bool? {
+        zoneWord(bpm).map { $0 == "EASY" }
     }
 
     /// Step name / countdown as TEXT: green and orange fills fail contrast as text on white.
     private func stepTextColor(_ type: IntervalType) -> Color {
         switch type {
         case .work: return ShuttlXColor.accentText
-        case .rest: return ShuttlXColor.walkingText
+        case .rest: return ShuttlXColor.distanceText
         default: return ShuttlXColor.forStepType(type)
         }
-    }
-
-    private func restColor(for restSecs: TimeInterval) -> Color {
-        if restSecs >= 120 { return ShuttlXColor.ctaPrimary }
-        if restSecs >= 60  { return ShuttlXColor.ctaWarning }
-        return ShuttlXColor.textPrimary
     }
 
     private func milestoneBadge(label: String, reached: Bool, value: Int?) -> some View {

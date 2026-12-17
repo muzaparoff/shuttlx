@@ -167,17 +167,17 @@ struct SessionDetailView: View {
 
     private var statTrio: some View {
         HStack(alignment: .top) {
-            stat(session.distance.flatMap { $0 > 0 ? FormattingUtils.formatDistance($0, unit: .current) : nil } ?? "–", "Distance")
-            stat(FormattingUtils.formatDuration(session.duration), "Time")
-            stat(session.averageHeartRate.map { "\(Int($0))" } ?? "–", "Avg BPM")
+            stat(session.distance.flatMap { $0 > 0 ? FormattingUtils.formatDistance($0, unit: .current) : nil } ?? "–", "Distance", ShuttlXColor.distanceText)
+            stat(FormattingUtils.formatDuration(session.duration), "Time", ShuttlXColor.timeText)
+            stat(session.averageHeartRate.map { "\(Int($0))" } ?? "–", "Avg BPM", ShuttlXColor.heartText)
         }
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
+    private func stat(_ value: String, _ label: String, _ color: Color) -> some View {
         VStack(spacing: 2) {
             Text(value)
                 .font(ShuttlXFont.metricMedium.monospacedDigit())
-                .foregroundStyle(ShuttlXColor.textPrimary)
+                .foregroundStyle(value == "–" ? ShuttlXColor.textPrimary : color)
                 .minimumScaleFactor(0.7)
                 .lineLimit(1)
             Text(label)
@@ -195,22 +195,25 @@ struct SessionDetailView: View {
         let label: String
         let value: String
         var spoken: String?
+        var tint: Color = ShuttlXColor.textPrimary
         var id: String { label }
     }
 
     private func metricGroups(_ session: TrainingSession) -> some View {
         var heart: [Row] = []
-        if let maxHR = session.maxHeartRate { heart.append(Row(label: "Max heart rate", value: "\(Int(maxHR)) bpm")) }
+        if let maxHR = session.maxHeartRate { heart.append(Row(label: "Max heart rate", value: "\(Int(maxHR)) bpm", tint: ShuttlXColor.heartText)) }
         if let paused = session.pausedPeakHeartRate, paused > 0 {
             heart.append(Row(label: "Peak while paused", value: "\(Int(paused)) bpm",
-                             spoken: "Peak heart rate while paused, \(Int(paused)) beats per minute"))
+                             spoken: "Peak heart rate while paused, \(Int(paused)) beats per minute", tint: ShuttlXColor.heartText))
         }
         var move: [Row] = []
         if let distance = session.distance, distance > 0 {
             move.append(Row(label: "Avg pace (\(DistanceUnit.current.paceSuffix))",
-                            value: FormattingUtils.formatPace(session.duration / distance, unit: .current)))
+                            value: FormattingUtils.formatPace(session.duration / distance, unit: .current),
+                            spoken: "Average pace, \(TodayFormat.spokenPace(session.duration / distance, unit: .current) + " per \(DistanceUnit.current.name)")",
+                            tint: ShuttlXColor.paceText))
         }
-        if let cal = session.caloriesBurned { move.append(Row(label: "Calories", value: "\(Int(cal)) kcal")) }
+        if let cal = session.caloriesBurned { move.append(Row(label: "Calories", value: "\(Int(cal)) kcal", tint: ShuttlXColor.caloriesText)) }
         if let steps = session.totalSteps { move.append(Row(label: "Steps", value: "\(steps)")) }
         if let cad = session.averageCadence, cad > 0 {
             move.append(Row(label: "Avg cadence", value: "\(Int(cad.rounded())) spm"))
@@ -252,7 +255,7 @@ struct SessionDetailView: View {
                             Text(r.label).font(ShuttlXFont.cardSubtitle).foregroundStyle(ShuttlXColor.textPrimary)
                             Spacer(minLength: 12)
                             Text(r.value).font(ShuttlXFont.cardTitle.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(ShuttlXColor.textPrimary)
+                                .foregroundStyle(r.tint)
                         }
                         .padding(.horizontal, 16).padding(.vertical, 12)
                         .frame(minHeight: 44)
@@ -283,31 +286,30 @@ private enum EffortScale {
     }
 }
 
-/// 11-segment bar like the watch's, tappable to change the answer. Never goes to Health or telemetry.
+/// V1.1: a white `GlassRing` around the number (value / 10) plus the Borg word, tappable to change the answer.
+/// Never goes to Health or telemetry.
 private struct EffortRow: View {
     let value: Int
     let onEdit: () -> Void
 
     var body: some View {
         Button(action: onEdit) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Effort").font(ShuttlXFont.cardSubtitle).foregroundStyle(ShuttlXColor.textPrimary)
-                    Spacer()
+            HStack(spacing: 14) {
+                GlassRing(progress: Double(value) / 10, accentColor: ShuttlXColor.textPrimary, lineWidth: 6)
+                    .frame(width: 56, height: 56)
+                    .overlay {
+                        Text("\(value)").font(ShuttlXFont.metricMedium.monospacedDigit())
+                            .foregroundStyle(ShuttlXColor.textPrimary)
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Effort").font(ShuttlXFont.cardSubtitle).foregroundStyle(ShuttlXColor.textSecondary)
                     Text("\(value)/10 \u{00B7} \(EffortScale.word(value))")
                         .font(ShuttlXFont.cardTitle.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(ShuttlXColor.warningText)
-                    Image(systemName: "chevron.right").font(ShuttlXFont.cardCaption)
-                        .foregroundStyle(ShuttlXColor.textSecondary).accessibilityHidden(true)
+                        .foregroundStyle(ShuttlXColor.textPrimary)
                 }
-                HStack(spacing: 3) {
-                    ForEach(0...10, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(i <= value ? ShuttlXColor.ctaWarning : ShuttlXColor.textSecondary.opacity(0.18))
-                            .frame(height: 8)
-                    }
-                }
-                .accessibilityHidden(true)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(ShuttlXFont.cardCaption)
+                    .foregroundStyle(ShuttlXColor.textSecondary).accessibilityHidden(true)
             }
             .padding(16)
             .frame(minHeight: 44)
@@ -380,7 +382,7 @@ private struct EffortEditSheet: View {
 }
 
 /// Resolved limit (own or estimated), nil with effort only / no age.
-@MainActor private func currentHeartLimit() -> Int? {
+@MainActor func currentHeartLimit() -> Int? {
     #if DEBUG
     // Screenshot seam: SHUTTLX_DEMO_LIMIT=<bpm> stands in for a saved limit (the simulator has none).
     if let raw = ProcessInfo.processInfo.environment["SHUTTLX_DEMO_LIMIT"], let v = Int(raw) { return v }
@@ -398,9 +400,9 @@ private struct ZoneTimeBar: View {
 
     private var zones: [(word: String, time: TimeInterval, color: Color)]? {
         guard let limit, let r = ZoneTime.compute(samples: series.samples, limit: limit, start: start, end: end) else { return nil }
-        return [("Easy", r.easy, ShuttlXColor.running.opacity(0.4)),
-                ("Steady", r.steady, ShuttlXColor.running),
-                ("Hard", r.hard, ShuttlXColor.walking)]
+        return [("Easy", r.easy, StatusCapsule.easyColor),
+                ("Steady", r.steady, ShuttlXColor.ctaPrimary),
+                ("Hard", r.hard, Color.orange)]
     }
 
     var body: some View {
@@ -422,10 +424,12 @@ private struct ZoneTimeBar: View {
                     .clipShape(Capsule())
                 }
                 .frame(height: 14)
-                Text(spoken.joined(separator: " \u{00B7} "))
-                    .font(ShuttlXFont.cardSubtitle.monospacedDigit())
-                    .foregroundStyle(ShuttlXColor.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Legend: one outlined capsule per zone with its time (never red).
+                EvidenceFlow(spacing: 6) {
+                    ForEach(zones.indices, id: \.self) { i in
+                        StatusCapsule(zoneWord: zones[i].word, title: "\(zones[i].word) \(WorkoutStory.minutes(zones[i].time))")
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
@@ -457,9 +461,10 @@ private struct HeartRateLine: View {
                 Text(verdict)
                     .font(ShuttlXFont.cardTitle.weight(.bold))
                     .foregroundStyle(ShuttlXColor.textPrimary)
-                Text("Limit \(limit) bpm \u{00B7} Peak \(Int(series.peak.rounded()))")
+                (Text("Limit \(limit) bpm").foregroundStyle(ShuttlXColor.warningText)
+                 + Text(" \u{00B7} ").foregroundStyle(ShuttlXColor.textSecondary)
+                 + Text("Peak \(Int(series.peak.rounded()))").foregroundStyle(ShuttlXColor.heartText))
                     .font(ShuttlXFont.cardCaption.monospacedDigit())
-                    .foregroundStyle(ShuttlXColor.textSecondary)
             }
             Chart {
                 if let lim {
@@ -494,6 +499,7 @@ private struct HeartRateLine: View {
                 Text(TodayFormat.clock(start))
                 Spacer()
                 Text("Avg \(Int(series.average.rounded())) \u{00B7} Peak \(Int(series.peak.rounded()))")
+                    .foregroundStyle(ShuttlXColor.heartText)
                 Spacer()
                 Text(TodayFormat.clock(end))
             }
@@ -871,37 +877,41 @@ private struct SplitsCard: View {
             let fastest = full.min() ?? rows.map(\.pace).min() ?? 1
             let slowest = full.max() ?? fastest
             VStack(alignment: .leading, spacing: 8) {
-                Text("Splits")
-                    .font(ShuttlXFont.sectionHeader)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Splits").font(ShuttlXFont.sectionHeader)
+                    Spacer()
+                    Text("pace \(unit.paceSuffix)").font(ShuttlXFont.cardCaption).foregroundStyle(ShuttlXColor.textSecondary)
+                }
                 ForEach(rows, id: \.number) { row in
-                    let pace = FormattingUtils.formatPaceWithUnit(row.pace / unit.km, unit: unit)
+                    let pace = FormattingUtils.formatPace(row.pace / unit.km, unit: unit)
                     let label = row.isPartial ? String(format: "%.2f", row.distance) : "\(unit.symbol.uppercased()) \(row.number)"
                     HStack(spacing: 10) {
                         Text(row.isPartial ? "\(label) \(unit.symbol)" : label)
                             .font(ShuttlXFont.cardCaption.weight(.semibold))
                             .frame(width: 58, alignment: .leading)
-                        Text(FormattingUtils.formatTimer(row.time))
-                            .font(ShuttlXFont.cardSubtitle.monospacedDigit())
-                            .frame(width: 52, alignment: .leading)
+                        Text(pace)
+                            .font(ShuttlXFont.cardSubtitle.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(row.isPartial ? ShuttlXColor.textSecondary : ShuttlXColor.paceText)
+                            .frame(width: 60, alignment: .leading)
                         GeometryReader { geo in
                             // Faster pace = longer bar, scaled between the slowest and fastest whole split.
                             let span = max(slowest - fastest, 1)
                             let ratio = row.isPartial ? 0.3 : 1 - 0.7 * min(1, max(0, (row.pace - fastest) / span))
-                            Capsule().fill(row.isPartial ? ShuttlXColor.textSecondary.opacity(0.35) : ShuttlXColor.running)
+                            Capsule().fill(row.isPartial ? ShuttlXColor.textSecondary.opacity(0.35) : ShuttlXColor.metricPace)
                                 .frame(width: geo.size.width * ratio, height: 6)
                                 .frame(maxHeight: .infinity, alignment: .center)
                         }
                         .frame(height: 14)
-                        Text(pace)
+                        Text(FormattingUtils.formatTimer(row.time))
                             .font(ShuttlXFont.cardCaption.monospacedDigit())
                             .foregroundStyle(ShuttlXColor.textSecondary)
-                            .frame(width: 76, alignment: .trailing)
+                            .frame(width: 52, alignment: .trailing)
                     }
                     .foregroundStyle(row.isPartial ? ShuttlXColor.textSecondary : ShuttlXColor.textPrimary)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(row.isPartial
-                        ? "Last \(String(format: "%.2f", row.distance)) \(unit.name)s, \(FormattingUtils.formatTimeAccessible(row.time)), pace \(FormattingUtils.formatPace(row.pace / unit.km, unit: unit)) per \(unit.name)"
-                        : "\(unit.name.capitalized) \(row.number), \(FormattingUtils.formatTimeAccessible(row.time)), pace \(FormattingUtils.formatPace(row.pace / unit.km, unit: unit)) per \(unit.name)")
+                        ? "Last \(String(format: "%.2f", row.distance)) \(unit.name)s, \(FormattingUtils.formatTimeAccessible(row.time)), pace \(TodayFormat.spokenPace(row.pace / unit.km, unit: unit)) per \(unit.name)"
+                        : "\(unit.name.capitalized) \(row.number), \(FormattingUtils.formatTimeAccessible(row.time)), pace \(TodayFormat.spokenPace(row.pace / unit.km, unit: unit)) per \(unit.name)")
                 }
             }
             .padding(16)

@@ -258,29 +258,26 @@ private struct ComparisonRow: View {
             }
             DivergingDeltaBar(
                 percentDelta: row.percentDelta,
-                increaseColor: AnalyticsDataVizPalette.deltaIncrease,
-                decreaseColor: AnalyticsDataVizPalette.seriesBlue
+                increaseColor: ShuttlXColor.textSecondary,   // V1.1 (B4): change is neutral, never red / green
+                decreaseColor: ShuttlXColor.textSecondary
             )
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
     }
 
+    /// Neutral secondary text with an arrow (V1.1, B4): a change is a fact, not good or bad.
     @ViewBuilder
     private var deltaBadge: some View {
         switch DeltaDirection.classify(row.percentDelta) {
         case .increase:
-            Text("+\(Int((row.percentDelta ?? 0).rounded()))%")
-                .font(ShuttlXFont.cardCaption)
-                .fontWeight(.bold)
-                .monospacedDigit()
-                .foregroundStyle(AnalyticsDataVizPalette.deltaIncrease)
+            Label("\(Int(abs(row.percentDelta ?? 0).rounded()))%", systemImage: "arrow.up")
+                .font(ShuttlXFont.cardCaption.weight(.bold).monospacedDigit())
+                .foregroundStyle(ShuttlXColor.textSecondary)
         case .decrease:
-            Text("\(Int((row.percentDelta ?? 0).rounded()))%")
-                .font(ShuttlXFont.cardCaption)
-                .fontWeight(.bold)
-                .monospacedDigit()
-                .foregroundStyle(AnalyticsDataVizPalette.seriesBlue)
+            Label("\(Int(abs(row.percentDelta ?? 0).rounded()))%", systemImage: "arrow.down")
+                .font(ShuttlXFont.cardCaption.weight(.bold).monospacedDigit())
+                .foregroundStyle(ShuttlXColor.textSecondary)
         case .neutral:
             Text(row.percentDelta == nil ? "New" : "No change")
                 .font(ShuttlXFont.cardCaption)

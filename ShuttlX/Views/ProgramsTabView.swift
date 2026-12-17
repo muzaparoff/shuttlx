@@ -28,6 +28,7 @@ struct ProgramsTabView: View {
                         color: ShuttlXColor.running,
                         action: { workoutController.presentFreeRun() }
                     )
+                    .programBar(ShuttlXColor.metricPace)
                 } header: {
                     Text("Run/Walk")
                 }
@@ -44,12 +45,15 @@ struct ProgramsTabView: View {
                         color: ShuttlXColor.heartRate,
                         action: { workoutController.presentGymRecovery() }
                     )
+                    .programBar(ShuttlXColor.metricHeartRate)
                     ForEach(templateManager.templates) { template in
                         templateStartRow(template)
+                            .programBar(ShuttlXColor.metricTime)
                     }
                 }
                 if let active = planManager.activePlan() {
                     activePlanRow(plan: active.plan, progress: active.progress)
+                        .programBar(ShuttlXColor.metricDistance)
                 }
                 NavigationLink {
                     PlanListView()
@@ -69,6 +73,7 @@ struct ProgramsTabView: View {
                 }
                 .accessibilityLabel("Training Plans, \(planManager.plans.count) plans")
                 .accessibilityHint("View and manage training plans")
+                .programBar(ShuttlXColor.metricDistance)
                 NavigationLink {
                     TemplateListView()
                 } label: {
@@ -87,6 +92,7 @@ struct ProgramsTabView: View {
                 }
                 .accessibilityLabel("Interval Workouts, \(templateManager.templates.count) workouts")
                 .accessibilityHint("View and manage interval workout templates")
+                .programBar(ShuttlXColor.metricTime)
             } header: {
                 Text("Mixed")
             }
@@ -114,7 +120,7 @@ struct ProgramsTabView: View {
                         .foregroundStyle(ShuttlXColor.textPrimary)
                     Text(subtitle)
                         .font(ShuttlXFont.cardCaption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ShuttlXColor.textSecondary)
                 }
                 Spacer()
                 Image(systemName: "play.circle.fill")
@@ -142,7 +148,7 @@ struct ProgramsTabView: View {
                         .foregroundStyle(ShuttlXColor.textPrimary)
                     Text(template.summaryText)
                         .font(ShuttlXFont.cardCaption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ShuttlXColor.textSecondary)
                 }
                 Spacer()
                 Image(systemName: "play.circle.fill")
@@ -176,7 +182,7 @@ struct ProgramsTabView: View {
                 HStack {
                     Text("\(Int(pct * 100))% complete")
                         .font(ShuttlXFont.cardCaption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ShuttlXColor.textSecondary)
 
                     Spacer()
 
@@ -198,4 +204,14 @@ struct ProgramsTabView: View {
     ProgramsTabView()
         .environmentObject(PlanManager())
         .environmentObject(TemplateManager())
+}
+
+private extension View {
+    /// V1.1: a 4 pt colour bar at the leading edge of the row (the watch Mixed list does the same).
+    func programBar(_ color: Color) -> some View {
+        listRowBackground(
+            Color(.secondarySystemGroupedBackground)
+                .overlay(alignment: .leading) { color.frame(width: 4) }
+        )
+    }
 }

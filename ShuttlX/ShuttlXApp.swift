@@ -134,7 +134,7 @@ struct ShuttlXApp: App {
     //                         without touching the real sessions.json.
     //   SHUTTLX_TAB=<name>    selects a tab at launch:
     //                         today|programs|history|trends|settings.
-    //   SHUTTLX_ONBOARDING_STEP=1|2|3  shows onboarding at that step (always, even after first launch).
+    //   SHUTTLX_ONBOARDING_STEP=1|2|3|4  shows onboarding at "Step N of 4" (always, even after first launch).
     //   SHUTTLX_SHOW_PLANS=1  additionally auto-pushes the Training Plans
     //                         list (the four built-in plans) — the seam
     //                         itself lives in ProgramsTabView.

@@ -2761,13 +2761,13 @@ class WatchWorkoutManager: NSObject {
 
     /// Snapshot/QA only: gym recovery in `state` ("idle" | "work" | "rest"), set 2,
     /// 75 s into the rest with the 1:00 mark captured.
-    func applyGymPreviewSnapshot(state: String) {
+    func applyGymPreviewSnapshot(state: String, elapsed: TimeInterval? = nil) {
         workoutMode = .gymRecovery
         workoutName = "Gym Recovery"
         intervalEngine = nil
         isWorkoutActive = true
         isPaused = false
-        elapsedTime = 14 * 60 + 32
+        elapsedTime = elapsed ?? 14 * 60 + 32
         heartRate = 128
         switch state {
         case "work":

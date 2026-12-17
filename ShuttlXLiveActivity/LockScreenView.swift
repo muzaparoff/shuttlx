@@ -27,12 +27,29 @@ enum LAStyle {
         }
     }
 
+    /// V1.1 metric colours (the extension cannot import the theme: one local table, same hex values as
+    /// `ThemeColors.metric*`). The card sits on a dark tint, so the dark-mode fills are right here.
+    static let timeYellow = Color(red: 1.0, green: 0xD6 / 255, blue: 0x0A / 255)         // #FFD60A
+    static let distanceCyan = Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 1.0)       // #64D2FF
+    static let paceGreen = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)   // #30D158
+    static let heartRed = Color(red: 1.0, green: 0x45 / 255, blue: 0x3A / 255)           // #FF453A
+    static let easyGreen = Color(red: 0.55, green: 0.85, blue: 0.62)
+
+    /// EASY pale green, STEADY green, HARD orange. Never red.
     static func zoneColor(_ word: String) -> Color {
-        word == "HARD" ? .red : .green
+        switch word {
+        case "HARD": return Color(red: 1.0, green: 0x9F / 255, blue: 0x0A / 255)   // #FF9F0A
+        case "STEADY": return paceGreen
+        default: return easyGreen
+        }
     }
 
-    /// Heart red from the mockup (#FF6961), lighter than .red so it reads on black.
-    static let heartRed = Color(red: 1.0, green: 0.412, blue: 0.38)
+    /// Distance in the user's unit (App Group `distanceUnit` "km" | "mi", else the region), 2 decimals.
+    static func distanceText(_ km: Double) -> String {
+        let stored = UserDefaults(suiteName: "group.com.shuttlx.shared")?.string(forKey: "distanceUnit")
+        let miles = stored == "mi" || (stored == nil && Locale.current.measurementSystem == .us)
+        return miles ? String(format: "%.2f mi", km / 1.609344) : String(format: "%.2f km", km)
+    }
 
     static func formatTimer(_ interval: TimeInterval) -> String {
         let t = Int(interval)
@@ -54,6 +71,21 @@ struct LATimer: View {
         }
         .monospacedDigit()
         .multilineTextAlignment(.leading)
+    }
+}
+
+/// Outlined status capsule (V1.1): colour at 18 % fill, 1.5 pt stroke, rounded heavy text.
+struct LACapsule: View {
+    let word: String
+    var size: CGFloat = 12
+    var body: some View {
+        let c = LAStyle.zoneColor(word)
+        Text(word)
+            .font(.system(size: size, weight: .heavy, design: .rounded))
+            .foregroundStyle(c)
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(c.opacity(0.18), in: Capsule())
+            .overlay(Capsule().strokeBorder(c, lineWidth: 1.5))
     }
 }
 
@@ -135,24 +167,30 @@ struct LockScreenCard: View {
             }
 
             HStack(alignment: .center) {
-                LATimer(state: state)
-                    .font(.system(size: 34, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(state.isPaused ? .secondary : .primary)
+                VStack(alignment: .leading, spacing: 0) {
+                    LATimer(state: state)
+                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .foregroundStyle(state.isPaused ? Color.secondary : LAStyle.timeYellow)
+                    if state.distance > 0 {
+                        Text(LAStyle.distanceText(state.distance))
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(LAStyle.distanceCyan)
+                    }
+                }
                 Spacer(minLength: 8)
                 if state.heartRate > 0 {
                     VStack(alignment: .trailing, spacing: 0) {
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text("\(state.heartRate)")
-                                .font(.system(size: 26, weight: .bold))
+                                .font(.system(size: 26, weight: .bold, design: .rounded))
                                 .foregroundStyle(LAStyle.heartRed)
                             Text("bpm")
-                                .font(.system(size: 11))
-                                .opacity(0.7)
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(LAStyle.heartRed.opacity(0.7))
                         }
                         if let zone = state.zoneWord {
-                            Text(zone)
-                                .font(.system(size: 12, weight: .heavy))
-                                .foregroundStyle(LAStyle.zoneColor(zone))
+                            LACapsule(word: zone)
                         }
                     }
                     .accessibilityElement(children: .combine)

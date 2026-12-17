@@ -13,7 +13,7 @@ extension AppTheme {
             walking: .orange,
             heartRate: .red,
             steps: .blue,
-            calories: .orange,
+            calories: Color(red: 1.0, green: 0x6A / 255, blue: 0xB0 / 255),   // V1.1 pink #FF6AB0
             stationary: .secondary,
             cycling: .blue,
             swimming: .cyan,
@@ -35,7 +35,7 @@ extension AppTheme {
             stepRest: Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 1.0),
             stepWarmup: .blue,
             stepCooldown: .blue,
-            pace: .purple,
+            pace: Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255),   // V1.1 green
             positive: .green,
             negative: .orange,
             recoveryFresh: .green,

@@ -153,7 +153,7 @@ struct ShuttlXPrimaryCTAStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(.white)
+            .foregroundStyle(ShuttlXColor.iconOnCTA)   // V1.1 (B8): black on green
             .frame(maxWidth: maxWidth)
             .padding(.vertical, 14)
             .background(ShuttlXColor.ctaPrimary, in: RoundedRectangle(cornerRadius: ShuttlXSize.ctaCornerRadius))

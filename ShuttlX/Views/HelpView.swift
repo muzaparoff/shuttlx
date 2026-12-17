@@ -244,34 +244,63 @@ enum HelpContent {
 struct ZoneWordsPreview: View {
     let limit: Int?
 
-    private var rows: [(word: String, color: Color, range: String, words: String)] {
-        let easy = ShuttlXColor.running.mix(with: .white, by: 0.45)
+    private var rows: [(word: String, range: String, words: String)] {
         let lo = limit.map { Int((Double($0) * 0.7).rounded(.up)) }
         let hi = limit.map { Int((Double($0) * 0.9).rounded(.up)) }
         return [
-            ("EASY", easy, lo.map { "under \($0)" } ?? "", "well under your limit"),
-            ("STEADY", ShuttlXColor.running, lo.flatMap { l in hi.map { "\(l)\u{2013}\($0 - 1)" } } ?? "", "comfortably below it"),
-            ("HARD", ShuttlXColor.ctaWarning, hi.map { "\($0)+" } ?? "", "close to or at your limit"),
+            ("EASY", lo.map { "under \($0)" } ?? "", "well under your limit"),
+            ("STEADY", lo.flatMap { l in hi.map { "\(l)\u{2013}\($0 - 1)" } } ?? "", "comfortably below it"),
+            ("HARD", hi.map { "\($0)+" } ?? "", "close to or at your limit"),
         ]
+    }
+
+    /// The V1.1 Run/Walk page, drawn: yellow time, cyan distance, green pace, red BPM + the outlined zone word.
+    /// Always on black like the watch, so it uses the metric fills, not the light-mode text variants.
+    private var drawnPage: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\u{25CF} RUN").font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(ShuttlXColor.metricPace)
+            Text("24:10").font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(ShuttlXColor.metricTime)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("2.40").font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(ShuttlXColor.metricDistance)
+                Text("KM").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(ShuttlXColor.metricDistance.opacity(0.7))
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("10'04\"").font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(ShuttlXColor.metricPace)
+                Text("/KM").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(ShuttlXColor.metricPace.opacity(0.7))
+            }
+            HStack(alignment: .center) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text("\(limit.map { Int((Double($0) * 0.8).rounded()) } ?? 128)").font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(ShuttlXColor.metricHeartRate)
+                    Text("BPM").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(ShuttlXColor.metricHeartRate.opacity(0.7))
+                }
+                Spacer(minLength: 6)
+                StatusCapsule(title: "STEADY", color: ShuttlXColor.ctaPrimary, textColor: .green, font: .system(size: 12))
+            }
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: 190, alignment: .leading)
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            drawnPage.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(rows, id: \.word) { r in
                     HStack(alignment: .firstTextBaseline) {
-                        Text(r.word).font(ShuttlXFont.cardTitle.weight(.heavy)).foregroundStyle(r.color)
+                        StatusCapsule(zoneWord: r.word)
                         Spacer(minLength: 8)
                         Text(limit == nil ? r.words : "\(r.range) bpm")
                             .font(ShuttlXFont.cardCaption.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.8))
+                            .foregroundStyle(ShuttlXColor.textSecondary)
                             .multilineTextAlignment(.trailing)
                     }
                 }
             }
             .padding(14)
             .frame(maxWidth: .infinity)
-            .background(Color.black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .accessibilityHidden(true)
             Text(limit.map { "The watch shows one of these words while you move. Your limit is \($0) bpm." }
                  ?? "The watch shows one of these words while you move, based on your heart limit. Set a limit to see the numbers.")

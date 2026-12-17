@@ -120,7 +120,7 @@ Theme sync:
 - **Screen backgrounds**: `.themedScreenBackground()` on all major views — Clean: MeshGradient (iOS)/LinearGradient (watchOS); `.cleanMeshBackground()` is the per-theme modifier. With one theme `themedScreenBackground()` calls it directly; re-introduce a switch on `ThemeManager.shared.current.id` when a second theme is added
 - View modifiers: `.themedCard()` (all card containers)
 - `ThemeEffects.CardStyle` values: `.glass` (Clean)
-- Metric colour tokens (`metricTime`, `metricDistance`, `metricPace`, `metricSpeed`, `metricHeartRate`, `metricCalories`) in `ThemeColors` on both targets; iOS does not use them yet. Watch-only divergence: `stepRest` is cyan on the watch, orange on iOS (open, pending owner approval)
+- Metric colour tokens (`metricTime`, `metricDistance`, `metricPace`, `metricSpeed`, `metricHeartRate`, `metricCalories`) in `ThemeColors` on both targets, used by both platforms; `stepRest` is cyan on both
 - Files under `Theme/` (mirrored per target): ThemeManager, AppTheme, ThemeColors, ThemeFonts, ThemeEffects, ThemeModifiers, ThemeAssets, ShuttlXTheme, Themes/CleanTheme; iOS additionally has ThemeChartStyle + TimelineStyle + IntervalTypeThemeHelpers
 
 ## Data Storage

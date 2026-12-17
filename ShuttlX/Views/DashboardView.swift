@@ -94,11 +94,11 @@ struct DashboardView: View {
         .accessibilityHint("Run/Walk, mixed programs and training plans")
     }
 
-    private func stat(_ value: String, _ unit: String?, _ label: String) -> some View {
+    private func stat(_ value: String, _ unit: String?, _ label: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).font(ShuttlXFont.metricLarge.monospacedDigit())
-                if let unit { Text(unit).font(ShuttlXFont.cardCaption.weight(.semibold)).foregroundStyle(ShuttlXColor.textSecondary) }
+                Text(value).font(ShuttlXFont.metricLarge.monospacedDigit()).foregroundStyle(color)
+                if let unit { Text(unit).font(ShuttlXFont.cardCaption.weight(.semibold)).foregroundStyle(color.opacity(0.7)) }
             }
             .lineLimit(1).minimumScaleFactor(0.7)
             Text(label).font(ShuttlXFont.microLabel).foregroundStyle(ShuttlXColor.textSecondary)
@@ -120,9 +120,9 @@ struct DashboardView: View {
         let cal = daySessions.compactMap(\.caloriesBurned).reduce(0, +)
         let minutes = Int(secs / 60)
         return HStack(alignment: .top, spacing: 20) {
-            stat(FormattingUtils.formatDistanceValue(km, unit: .current), DistanceUnit.current.symbol, "distance")
-            stat(String(format: "%d:%02d", minutes / 60, minutes % 60), nil, "active")
-            stat("\(Int(cal))", "cal", "energy")
+            stat(FormattingUtils.formatDistanceValue(km, unit: .current), DistanceUnit.current.symbol, "distance", color: ShuttlXColor.distanceText)
+            stat(String(format: "%d:%02d", minutes / 60, minutes % 60), nil, "active", color: ShuttlXColor.timeText)
+            stat("\(Int(cal))", "cal", "energy", color: ShuttlXColor.caloriesText)
             Spacer(minLength: 0)
         }
     }
@@ -133,11 +133,13 @@ struct DashboardView: View {
         let secs = daySessions.reduce(0) { $0 + $1.duration }
         let hrs = daySessions.compactMap(\.averageHeartRate).filter { $0 > 0 }
         let hr = hrs.isEmpty ? nil : Int(hrs.reduce(0, +) / Double(hrs.count))
-        return VStack(spacing: 12) {
-            WeekRing(minutes: weekMinutes)
-            SimpleTile(icon: "clock", label: "Time", value: secs > 0 ? TodayFormat.short(secs) : "\u{2014}")
-            SimpleTile(icon: "figure.walk", label: "Distance", value: km > 0 ? FormattingUtils.formatDistance(km, unit: .current) : "\u{2014}")
-            SimpleTile(icon: "heart.fill", label: "Heart", value: hr.map { "\($0) bpm" } ?? "\u{2014}")
+        return VStack(spacing: 10) {
+            WeekRing(minutes: weekMinutes, compact: true)
+            SimpleTile(icon: "clock", label: "Time", value: secs > 0 ? TodayFormat.short(secs) : "\u{2014}", tint: ShuttlXColor.timeText)
+            SimpleTile(icon: "figure.walk", label: "Distance", value: km > 0 ? FormattingUtils.formatDistanceValue(km, unit: .current) : "\u{2014}",
+                       tint: ShuttlXColor.distanceText, unit: km > 0 ? DistanceUnit.current.symbol : nil)
+            SimpleTile(icon: "heart.fill", label: "Heart", value: hr.map { "\($0)" } ?? "\u{2014}",
+                       tint: ShuttlXColor.heartText, unit: hr == nil ? nil : "bpm")
         }
     }
 

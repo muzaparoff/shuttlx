@@ -34,6 +34,11 @@ enum TodayFormat {
         return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
     }
 
+    /// "6 minutes 19 seconds" for a pace given in seconds per km, in the user's unit (VoiceOver, B11).
+    static func spokenPace(_ secondsPerKm: TimeInterval, unit: DistanceUnit) -> String {
+        FormattingUtils.formatTimeAccessible((secondsPerKm * unit.km).rounded())
+    }
+
     static func clock(_ d: Date) -> String {
         // Follows the system 12/24-hour setting.
         d.formatted(date: .omitted, time: .shortened)
@@ -67,6 +72,21 @@ enum TodayFormat {
         return totals.max { $0.value < $1.value }?.key.themeColor
     }
 
+    /// `meta` with the distance in the distance colour and the heart rate in the heart colour (V1.1).
+    static func coloredMeta(_ session: TrainingSession, _ segs: [ActivitySegment]) -> Text {
+        var parts: [Text] = []
+        if let km = session.distance, km > 0 {
+            parts.append(Text(FormattingUtils.formatDistance(km, unit: .current)).foregroundStyle(ShuttlXColor.distanceText))
+        }
+        if let hr = session.averageHeartRate, hr > 0 {
+            parts.append(Text("\(Int(hr)) bpm").foregroundStyle(ShuttlXColor.heartText))
+        }
+        parts.append(Text(activitySummary(segs)).foregroundStyle(ShuttlXColor.textSecondary))
+        var line = parts[0]
+        for p in parts.dropFirst() { line = line + Text(" \u{00B7} ").foregroundStyle(ShuttlXColor.textSecondary) + p }
+        return line
+    }
+
     static func meta(_ session: TrainingSession, _ segs: [ActivitySegment]) -> String {
         var parts: [String] = []
         if let km = session.distance, km > 0 { parts.append(FormattingUtils.formatDistance(km, unit: .current)) }
@@ -82,24 +102,55 @@ enum TodayFormat {
 /// and the text keeps counting. At large text sizes the words move below the ring so nothing clips.
 struct WeekRing: View {
     let minutes: Int
+    /// Simple mode: a smaller ring beside its words, so the three tiles show above the tab bar (B1).
+    var compact = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var goal: Int { WeekMinutes.goal }
     private var below: Bool { typeSize >= .xxLarge }
-    private var ring: some View {
-        GlassRing(progress: Double(minutes) / Double(goal), accentColor: ShuttlXColor.ctaPrimary, lineWidth: 12)
-            .frame(width: 120, height: 120)
+    private func ring(_ d: CGFloat, line: CGFloat) -> some View {
+        GlassRing(progress: Double(minutes) / Double(goal), accentColor: ShuttlXColor.ctaPrimary, lineWidth: line)
+            .frame(width: d, height: d)
+    }
+
+    private var caption: some View {
+        Text("THIS WEEK")
+            .font(ShuttlXFont.microLabel.weight(.semibold)).tracking(0.8)
+            .foregroundStyle(ShuttlXColor.textSecondary)
+            .accessibilityHidden(true)
     }
 
     var body: some View {
         Group {
-            if below {
-                VStack(spacing: 8) { ring; numbers(inRing: false) }
+            if compact {
+                HStack(spacing: 14) {
+                    ring(76, line: 11)
+                        .overlay {
+                            Text("\(minutes)").font(ShuttlXFont.metricMedium.monospacedDigit())
+                                .foregroundStyle(ShuttlXColor.textPrimary)
+                                .minimumScaleFactor(0.6).lineLimit(1).padding(14)
+                        }
+                    VStack(alignment: .leading, spacing: 2) {
+                        caption
+                        Text("of \(goal) min").font(ShuttlXFont.cardTitle.monospacedDigit())
+                            .foregroundStyle(ShuttlXColor.textPrimary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 4)
             } else {
-                ring.overlay { numbers(inRing: true).padding(18) }
+                VStack(spacing: 6) {
+                    if below {
+                        ring(120, line: 14)
+                        numbers(inRing: false)
+                    } else {
+                        ring(120, line: 14).overlay { numbers(inRing: true).padding(20) }
+                    }
+                    caption
+                }
+                .frame(maxWidth: .infinity)
             }
         }
-        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("This week")
         .accessibilityValue("\(minutes) of \(goal) minutes")
@@ -258,12 +309,11 @@ struct TimelineSessionRow: View {
                     Spacer(minLength: 8)
                     Text(TodayFormat.short(session.duration))
                         .font(ShuttlXFont.cardCaption.monospacedDigit())
-                        .foregroundStyle(ShuttlXColor.textSecondary)
+                        .foregroundStyle(ShuttlXColor.timeText)
                 }
                 ActivityRibbon(segments: segs, height: 14)
-                Text(meta)
+                TodayFormat.coloredMeta(session, segs)
                     .font(ShuttlXFont.cardCaption.monospacedDigit())
-                    .foregroundStyle(ShuttlXColor.textSecondary)
             }
             .padding(.init(top: 10, leading: 13, bottom: 12, trailing: 13))
         }
@@ -420,25 +470,33 @@ struct SimpleTile: View {
     let icon: String
     let label: String
     let value: String
+    /// The metric's text colour (V1.1); the number and its unit take it, the unit at 70 %.
     var tint: Color = ShuttlXColor.textPrimary
+    var unit: String? = nil
+
+    private var number: Text {
+        var t = Text(value).foregroundStyle(tint)
+        if let unit { t = t + Text(" \(unit)").font(ShuttlXFont.metricMedium).foregroundStyle(tint.opacity(0.7)) }
+        return t
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack {
                 Label(label, systemImage: icon).font(ShuttlXFont.cardTitle).foregroundStyle(ShuttlXColor.textSecondary)
                 Spacer(minLength: 8)
-                Text(value).font(ShuttlXFont.metricLarge.monospacedDigit()).foregroundStyle(ShuttlXColor.textPrimary).lineLimit(1)
+                number.font(ShuttlXFont.metricLarge.monospacedDigit()).lineLimit(1)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Label(label, systemImage: icon).font(ShuttlXFont.cardTitle).foregroundStyle(ShuttlXColor.textSecondary)
-                Text(value).font(ShuttlXFont.metricLarge.monospacedDigit()).foregroundStyle(ShuttlXColor.textPrimary)
+                number.font(ShuttlXFont.metricLarge.monospacedDigit())
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 16)
+        .padding(.horizontal, 16).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .timelineCard(radius: 18)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label) \(value)")
+        .accessibilityLabel("\(label) \(value)\(unit.map { " \($0)" } ?? "")")
     }
 }
 

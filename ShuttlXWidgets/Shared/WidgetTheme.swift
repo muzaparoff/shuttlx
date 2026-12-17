@@ -38,9 +38,13 @@ struct WidgetTheme {
 
 // MARK: - Semantic metric colors (fixed, independent of theme)
 
+/// V1.1: the six metric colours, the same hex values as `ThemeColors.metric*` (widgets cannot import the theme).
+/// Widgets sit on a dark surface, so the dark-mode fills are right. The weekly goal ring stays green (accent).
 enum WidgetMetricColor {
-    static let duration  = Color(red: 0.30, green: 0.65, blue: 0.85)  // blue
-    static let distance  = Color(red: 0.30, green: 0.75, blue: 0.55)  // teal-green
-    static let heartRate = Color(red: 0.88, green: 0.32, blue: 0.35)  // rose
-    static let calories  = Color(red: 0.95, green: 0.55, blue: 0.10)  // amber-orange
+    static let duration  = Color(red: 1.0, green: 0xD6 / 255, blue: 0x0A / 255)         // time    #FFD60A
+    static let distance  = Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 1.0)         // distance #64D2FF
+    static let pace      = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)  // pace    #30D158
+    static let speed     = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 1.0)         // speed   #0A84FF
+    static let heartRate = Color(red: 1.0, green: 0x45 / 255, blue: 0x3A / 255)         // heart   #FF453A
+    static let calories  = Color(red: 1.0, green: 0x6A / 255, blue: 0xB0 / 255)         // energy  #FF6AB0
 }

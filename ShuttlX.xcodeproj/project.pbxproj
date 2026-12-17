@@ -35,6 +35,7 @@
 		A5923B93 /* HistoryMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5923A93 /* HistoryMapView.swift */; };
 		A5923B91 /* DayRibbon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5923A91 /* DayRibbon.swift */; };
 		A5923B06 /* PressScaleButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5923A06 /* PressScaleButtonStyle.swift */; };
+		A5923B66 /* StatusCapsule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5923A66 /* StatusCapsule.swift */; };
 
 		A5923E01 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5923D01 /* DashboardView.swift */; };
 		T0DA0001 /* TodayTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = T0DA0001F /* TodayTimeline.swift */; };
@@ -257,6 +258,7 @@
 		A5923A93 /* HistoryMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryMapView.swift; sourceTree = "<group>"; };
 		A5923A91 /* DayRibbon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayRibbon.swift; sourceTree = "<group>"; };
 		A5923A06 /* PressScaleButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressScaleButtonStyle.swift; sourceTree = "<group>"; };
+		A5923A66 /* StatusCapsule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusCapsule.swift; sourceTree = "<group>"; };
 		A5923D01 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		T0DA0001F /* TodayTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTimeline.swift; sourceTree = "<group>"; };
 		T0DA0002F /* TimelineStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineStyle.swift; sourceTree = "<group>"; };
@@ -571,6 +573,7 @@
 				A5923A02 /* MetricCard.swift */,
 				A5923A03 /* ActivityBadge.swift */,
 				A5923A06 /* PressScaleButtonStyle.swift */,
+				A5923A66 /* StatusCapsule.swift */,
 				A5923A91 /* DayRibbon.swift */,
 				A59CF0010F /* CommitIntField.swift */,
 			);
@@ -957,6 +960,7 @@
 				A5923B03 /* ActivityBadge.swift in Sources */,
 				A5923B91 /* DayRibbon.swift in Sources */,
 				A5923B06 /* PressScaleButtonStyle.swift in Sources */,
+				A5923B66 /* StatusCapsule.swift in Sources */,
 				A5923E01 /* DashboardView.swift in Sources */,
 				A5923E02 /* LiveWorkoutCard.swift in Sources */,
 				T0DA0001 /* TodayTimeline.swift in Sources */,

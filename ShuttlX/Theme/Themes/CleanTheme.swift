@@ -13,7 +13,7 @@ extension AppTheme {
             walking: .orange,
             heartRate: .red,
             steps: .blue,
-            calories: .orange,
+            calories: Color(red: 1.0, green: 0x6A / 255, blue: 0xB0 / 255),   // V1.1 pink #FF6AB0
             stationary: .secondary,
             cycling: .blue,
             swimming: .cyan,
@@ -31,10 +31,10 @@ extension AppTheme {
             hrZone4: .orange,
             hrZone5: .red,
             stepWork: .green,
-            stepRest: .orange,
+            stepRest: Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 1.0),   // V1.1 cyan, same as the watch
             stepWarmup: .blue,
             stepCooldown: .blue,
-            pace: .purple,
+            pace: Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255),   // V1.1 green
             positive: .green,
             negative: .orange,
             recoveryFresh: .green,
@@ -53,7 +53,7 @@ extension AppTheme {
             watchButtonBackground: Color.white.opacity(0.15)
         ),
         fonts: ThemeFonts(
-            timerDisplay: .system(.largeTitle, design: .monospaced).weight(.semibold),
+            timerDisplay: .system(.largeTitle, design: .rounded).weight(.semibold).monospacedDigit(),
             metricLarge: .system(.largeTitle, design: .rounded).weight(.bold),
             metricMedium: .system(.title2, design: .rounded).weight(.semibold),
             metricSmall: .system(.body, design: .rounded).weight(.medium),

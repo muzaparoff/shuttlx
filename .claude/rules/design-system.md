@@ -64,14 +64,15 @@ Reuse as: chart frame, progress indicator, summary medal, empty/loading state. `
 - CTA colors: `.ctaPrimary`, `.ctaDestructive`, `.ctaWarning`
 - Text colors: `.textPrimary`, `.textSecondary`
 - Surface colors: `.background`, `.surface`, `.surfaceBorder`
-- Metric colours (one colour per metric, everywhere; watch V1.1, 2026-12-17; tokens in `ThemeColors` on both targets, bridged as `ShuttlXColor.metric*`): `metricTime` #FFD60A (total time, countdown, summary time), `metricDistance` #64D2FF (distance, rest step, HR drop in the rest rings), `metricPace` #30D158 (pace, run / work step; buttons keep `ctaPrimary` / `ctaDestructive`), `metricSpeed` #0A84FF (cycling speed), `metricHeartRate` #FF453A (BPM), `metricCalories` #FF6AB0 (calories). Warning stays `ctaWarning` (amber, system orange on the watch; paused, walk tag, instructions). Zone colours are unchanged (EASY pale green, STEADY green, HARD orange).
+- Metric colours (one colour per metric, everywhere; watch and iPhone V1.1, 2026-12-17; tokens in `ThemeColors` on both targets, bridged as `ShuttlXColor.metric*`): `metricTime` #FFD60A (total time, countdown, summary time), `metricDistance` #64D2FF (distance, rest step, HR drop in the rest rings), `metricPace` #30D158 (pace, run / work step; buttons keep `ctaPrimary` / `ctaDestructive`), `metricSpeed` #0A84FF (cycling speed), `metricHeartRate` #FF453A (BPM), `metricCalories` #FF6AB0 (calories). Warning stays `ctaWarning` (amber, system orange on the watch; paused, walk tag, instructions). Zone colours are unchanged (EASY pale green, STEADY green, HARD orange).
+- iPhone text variants (`Theme/TimelineStyle.swift`, for text on light backgrounds; fills keep the metric token): `timeText` #7A5E00 / dark #FFD60A, `distanceText` #006A8E / #64D2FF, `paceText` = `accentText` / #30D158, `speedText` #0060C7 / #0A84FF, `heartText` #C4251B / #FF453A, `caloriesText` #B3237A / #FF6AB0. `warningText` dark is #FF9F0A. Light values are at least 4.8:1 on #F2F2F7.
 - Units take their number's colour at 70 % opacity (`KM`, `/KM`, `BPM`, `KCAL`, `KM/H`), not grey.
-- Open: the watch `stepRest` is cyan (`CleanTheme`, V1.1); the iOS `ThemeColors.stepRest` is still orange. Mirror divergence, pending owner approval.
+- `stepRest` is cyan #64D2FF on both targets (`CleanTheme`). The watch / iOS divergence is closed.
 
 ## Accessibility colour and motion (Oct 2026)
 
 - Green TEXT and thin icons on light backgrounds use `ShuttlXColor.accentText` (about 5.3:1 on white, darker with Increase Contrast, system green in dark mode). System green (`ctaPrimary`, `running`) stays for fills, dots and bars, where it carries `iconOnCTA` text.
-- Text tokens (`Theme/TimelineStyle.swift`): `accentText` (green), `walkingText` (orange), `warningText` (amber, was `Color.yellow` / `ctaWarning` as text), `hrText(bpm)`, `activityText(_)`. Zone/step/activity fills never carry text. Live card and iPhone timer use them.
+- Text tokens (`Theme/TimelineStyle.swift`): `accentText` (green), `walkingText` (orange), `warningText` (amber, was `Color.yellow` / `ctaWarning` as text), `heartText` (BPM, one colour; replaces the graded `hrText(bpm)`, which has no callers), `activityText(_)`, plus the metric text tokens above. Zone/step/activity fills never carry text. Live card and iPhone timer use them.
 - Run vs walk is never told by colour alone: ribbons of 14 pt or more always carry the activity glyph (smaller ones when Differentiate Without Colour is on), the week strip dots carry it, the live card tag is glyph + word, legends use the activity symbol, calendar day labels name the activities.
 - Animations go through `Animation.ifAllowed(_:)` / `withAnimation(.ifAllowed(...))` (nil while Reduce Motion is on). `microLabel` is `.caption2` (scales with Dynamic Type), not a fixed 9 pt. At accessibility sizes the History calendar shows the day list instead of the 7-column grid.
 - Ribbons 14 pt or taller always carry the run/walk/cycle glyph (not only with Differentiate Without Colour); `SessionPartRow` pairs the glyph with the word. Today's date in the History calendar uses `accentText`.
@@ -89,7 +90,7 @@ Reuse as: chart frame, progress indicator, summary medal, empty/loading state. `
 
 - Session detail story (Wave 5 R2, `Shared/WorkoutStory.swift`): one line under the title, "32 min, mostly walking (24 min), 9.80 km." from stored duration, effective segments and distance in the user's unit; "mostly X" at >= 60 % of the parts' time ("all X" at 100 %), else the top two ("walking 18 min and running 14 min"); rest is never listed; no segments, no activity part; distance left out for gym recovery, elliptical, cross-training and when 0. It shows at once; "Under your limit N% of the time." is appended when the Health readings have loaded and a limit is in force (same number as the chart card). Describe only, no adjectives.
 - Time in zone (Wave 5 R3, `Shared/ZoneTime.swift`): one stacked bar + words ("Easy 18 min · Steady 11 min · Hard 3 min") under the HR chart, from the raw Health readings (`HeartRateSeries.samples`, memory only). Split 70 % / 90 % of TODAY's limit, caption "with your current limit"; hidden without a limit or readings. A reading counts until the next one (or the session end); a gap over 60 s counts in no zone. Pause spans are not stored in a session, so paused time that has readings still counts (open). Colours: Easy pale green, Steady green, Hard orange, never red; one VoiceOver element reads the three times. DEBUG: `SHUTTLX_SCROLL_ZONES=1`, demo readings with `SHUTTLX_DEMO_HR=1`.
-- Session detail groups the metrics as rows (label left, number right) under Heart / Movement / How it felt. Effort is an 11-segment bar with the Borg CR10 word, tappable to change (`DataManager.applyEffort`); hidden without an effort; never to Health or telemetry.
+- Session detail groups the metrics as rows (label left, number right) under Heart / Movement / How it felt. Effort is a white `GlassRing` around the number with the Borg CR10 word, tappable to change (`DataManager.applyEffort`); hidden without an effort; never to Health or telemetry.
 - `ZoneWordsPreview` (HelpView.swift) is a drawn watch screen teaching EASY / STEADY / HARD (70 % / 90 % of the limit) on onboarding step 4 and in Help > Heart limits. No limit: words only, no bpm numbers.
 - Simple mode sets a Dynamic Type floor (`.xLarge`) in `ContentView`; larger system sizes still win.
 - Today empty state: ring at 0, "Your first walk", one Start button (the same start-on-watch confirmation).
@@ -105,10 +106,12 @@ Reuse as: chart frame, progress indicator, summary medal, empty/loading state. `
 
 - All numeric displays must use `.monospacedDigit()` for stable layout
 - Watch numerals: system font, rounded design (`.fontDesign(.rounded)`), `.monospacedDigit()`; hero numbers `.heavy`, other numbers `.bold`, small labels `.bold` small caps (V1.1)
+- iPhone numerals: rounded design plus `.monospacedDigit()`; `.fontDesign(.rounded)` is set once at the `ContentView` root. No `design: .monospaced` on the timer, Today or Live Activity.
 
-## Status capsules (watch V1.1, 2026-12-17)
+## Status capsules (watch and iPhone V1.1, 2026-12-17)
 
-- `StatusCapsule(text:color:size:)` (`ShuttlX Watch App/Components/WatchScreenParts.swift`) is the status read-out: colour at 18 % fill, 1.5 pt stroke, coloured heavy text. Used for the zone word and the interval step ("WORK 3/8", "REST 4/8").
+- `StatusCapsule(text:color:size:)` (`ShuttlX Watch App/Components/WatchScreenParts.swift`) is the watch status read-out: colour at 18 % fill, 1.5 pt stroke, coloured heavy text. Used for the zone word and the interval step ("WORK 3/8", "REST 4/8").
+- `StatusCapsule(title:color:textColor:font:)` and `StatusCapsule(zoneWord:title:font:)` (`ShuttlX/Components/StatusCapsule.swift`) are the iPhone version. The zone-word init maps EASY / STEADY / HARD (never red). `textColor` is the darker light-mode text colour. Used for zone words, the interval step, gym state, the Live card and the session time-in-zone legend.
 - Filled colour is for buttons and safety instructions only ("Ease off — HR high", the no-HR banner). Outlined = status, filled = action.
 
 ## Accessibility
@@ -146,7 +149,7 @@ No theme currently ships a custom hero: Clean is the minimal, calm accessibility
 
 ## iOS Timer Screen
 
-- 52pt monospaced timer, 28pt bold metrics, no emoji/icons
+- Rounded heavy countdown in the step colour with `.monospacedDigit()`, step capsule above, step dots below, HR in `heartText` with a zone capsule, no graded arc, no emoji/icons
 
 ## Watch Controls
 

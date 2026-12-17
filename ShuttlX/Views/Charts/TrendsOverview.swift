@@ -126,7 +126,7 @@ struct TrendsOverview: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Self.hm(activeTotal))
                         .font(ShuttlXFont.metricLarge.monospacedDigit())
-                        .foregroundStyle(ShuttlXColor.textPrimary)
+                        .foregroundStyle(ShuttlXColor.timeText)
                     Text("active")
                         .font(ShuttlXFont.cardSubtitle.weight(.semibold))
                         .foregroundStyle(ShuttlXColor.textSecondary)
@@ -139,9 +139,9 @@ struct TrendsOverview: View {
                         .foregroundStyle(ShuttlXColor.textSecondary)
                 }
                 if totalKm > 0 {
-                    Text("Distance \(String(format: "%.1f", totalInUnit)) \(DistanceUnit.current.symbol)")
-                        .font(ShuttlXFont.cardCaption.monospacedDigit())
-                        .foregroundStyle(ShuttlXColor.textSecondary)
+                    (Text("Distance ").foregroundStyle(ShuttlXColor.textSecondary)
+                     + Text("\(String(format: "%.1f", totalInUnit)) \(DistanceUnit.current.symbol)").foregroundStyle(ShuttlXColor.distanceText))
+                        .font(ShuttlXFont.cardCaption.weight(.semibold).monospacedDigit())
                 }
             }
             .accessibilityElement(children: .combine)
@@ -158,6 +158,8 @@ struct TrendsOverview: View {
             BarMark(x: .value("Date", e.date, unit: bucketUnit), y: .value("Minutes", e.minutes))
                 .foregroundStyle(by: .value("Activity", e.name))
                 .cornerRadius(3)
+                .accessibilityLabel(e.name == Self.none ? "\(binName(e.date)), no workouts" : "\(binName(e.date)), \(e.name)")
+                .accessibilityValue(e.name == Self.none ? "" : Self.hm(e.minutes * 60, spoken: true))
         }
         .chartForegroundStyleScale([
             "Run": ShuttlXColor.running, "Walk": ShuttlXColor.walking,
@@ -183,8 +185,13 @@ struct TrendsOverview: View {
             }
         }
         .frame(height: 150)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Active time by \(bucketUnit == .day ? "day" : "month"), \(periodWord): \(Self.hm(activeTotal))")
+    }
+
+    /// Spoken name of a bar: "Sunday 13 December" for a day, "December" for a month (not "week of ...").
+    private func binName(_ d: Date) -> String {
+        bucketUnit == .day ? d.formatted(.dateTime.weekday(.wide).day().month(.wide)) : d.formatted(.dateTime.month(.wide))
     }
 
     @ViewBuilder
@@ -234,8 +241,9 @@ struct TrendsOverview: View {
         .timelineCard()
     }
 
-    private static func hm(_ s: TimeInterval) -> String {
+    private static func hm(_ s: TimeInterval, spoken: Bool = false) -> String {
         let m = Int((s / 60).rounded())
+        if spoken { return m >= 60 ? "\(m / 60) hours \(m % 60) minutes" : "\(m) minutes" }
         return m >= 60 ? String(format: "%dh %02dm", m / 60, m % 60) : "\(m)m"
     }
 }

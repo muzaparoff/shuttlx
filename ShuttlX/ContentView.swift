@@ -48,6 +48,7 @@ struct ContentView: View {
             .accessibilityHint("Adjust app preferences")
         }
         .modifier(TabBarMinimizeModifier())
+        .fontDesign(.rounded)
         .dynamicTypeSize(simpleMode ? .xLarge ... .accessibility5 : .xSmall ... .accessibility5)
         .id(distanceUnitRaw)
         .sheet(item: $showingDeepLinkSession) { session in
