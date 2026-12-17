@@ -84,12 +84,12 @@ design/proposals/2026-05-14-recovery-redesign/
 
 ```
 ┌─────────────────────────┐
-│  Station 3              │  ← 12pt, theme.colors.ctaPrimary
+│  Set 3                  │  ← 12pt, theme.colors.ctaPrimary
 │                         │
 │      [ 142 ]            │  ← 56pt mono bold, forHRZone(142)
 │       BPM    [Z3]       │  ← 11pt + zone badge
 │                         │
-│   Station   01:48       │  ← 11pt + 14pt mono
+│   Set       01:48       │  ← 11pt + 14pt mono
 │   Total     12:34       │  ← 11pt + 11pt mono
 └─────────────────────────┘
 ```

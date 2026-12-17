@@ -45,17 +45,19 @@ struct AODPage: View, WorkoutPage {
                              clock: workoutManager.clock,
                              baseSize: 36,
                              availableWidth: screenWidth - 16,
-                             color: ShuttlXColor.textPrimary.opacity(0.7))
+                             color: ShuttlXColor.textPrimary.opacity(0.78))
             if workoutManager.heartRate > 0 {
                 Text("\(workoutManager.heartRate) BPM")
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 22, weight: .bold))
                     .monospacedDigit()
-                    .foregroundColor(ShuttlXColor.heartRate.opacity(0.7))
+                    // V1.1 (I9): numbers white on Always-On; only the cue keeps its colour.
+                    .foregroundColor(ShuttlXColor.textPrimary.opacity(0.78))
             }
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
+        .fontDesign(.rounded)
     }
 
     /// Gym: READY / SET n / REST m:ss. Intervals: step name + countdown. Free run: the
@@ -97,7 +99,7 @@ struct AODPage: View, WorkoutPage {
                             Text(timerInterval: start...Date.distantFuture, countsDown: false)
                         }
                         .font(.system(size: size, weight: .heavy))
-                        .foregroundColor(ShuttlXColor.ctaWarning)
+                        .foregroundColor(ShuttlXColor.metricDistance)
                         .accessibilityElement(children: .combine)
                     }
                 }
@@ -149,14 +151,19 @@ struct IntervalPage: View, WorkoutPage {
                     .modifier(PausePulse(active: workoutManager.isPaused, low: 0.3))
 
                 if let engine = workoutManager.intervalEngine {
+                    // A banner costs about the NEXT line plus some hero on 40mm.
+                    let banner = isHighIntensityWarning || workoutManager.noHeartRateDetected
                     IntervalCountdownHero(engine: engine, rowWidth: rowWidth, labelSize: labelSize,
-                                          showNext: true)
-                        .padding(.top, WatchScale.pt(4))
+                                          showNext: !banner,
+                                          heroCap: banner ? WatchScale.pt(48) : WatchScale.pt(64))
+                        .padding(.top, WatchScale.pt(3))
                 } else {
                     ElapsedTimerText(referenceDate: workoutManager.timerReferenceDate,
                                      clock: workoutManager.clock,
                                      baseSize: WatchScale.pt(44),
-                                     availableWidth: rowWidth)
+                                     availableWidth: rowWidth,
+                                     weight: .heavy,
+                                     color: ShuttlXColor.metricTime)
                         .padding(.top, WatchScale.pt(4))
                 }
 
@@ -192,23 +199,22 @@ struct IntervalPage: View, WorkoutPage {
     private func intervalHeartRateRow(labelSize: CGFloat) -> some View {
         let hr = workoutManager.heartRate
         let word = heartZoneWord
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(hr > 0 ? "\(hr)" : "\u{2014}")
-                .font(.system(size: WatchScale.pt(30), weight: .semibold))
-                .monospacedDigit()
-                .foregroundColor(hr > 0 ? ShuttlXColor.heartRate : ShuttlXColor.textSecondary)
-                .fixedSize()
-            Text("BPM")
-                .font(.system(size: labelSize, weight: .bold))
-                .foregroundColor(ShuttlXColor.textSecondary)
-                .fixedSize()
+        return HStack(alignment: .center, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(hr > 0 ? "\(hr)" : "\u{2014}")
+                    .font(.system(size: WatchScale.pt(30), weight: .bold))
+                    .monospacedDigit()
+                    .foregroundColor(hr > 0 ? ShuttlXColor.metricHeartRate : ShuttlXColor.textSecondary)
+                    .fixedSize()
+                Text("BPM")
+                    .font(.system(size: labelSize, weight: .bold))
+                    .foregroundColor(ShuttlXColor.metricHeartRate.opacity(0.7))
+                    .fixedSize()
+            }
             Spacer(minLength: 4)
             if let word {
-                // Same size as the run/walk Workout page's word.
-                Text(word)
-                    .font(.system(size: WatchScale.pt(15), weight: .heavy))
-                    .foregroundColor(zoneWordColor(word))
-                    .fixedSize()
+                // Same capsule as the run/walk Workout page.
+                zoneCapsule(word)
             }
         }
         .accessibilityElement(children: .combine)
@@ -268,9 +274,10 @@ extension WorkoutPage {
                 // the row must render them as asked or the solve is meaningless.
                 .fixedSize()
                 .layoutPriority(1)
+            // V1.1 (I3): the unit takes its number's colour at 70 %.
             Text(unit)
                 .font(.system(size: unitSize, weight: .bold))
-                .foregroundColor(ShuttlXColor.textSecondary)
+                .foregroundColor(color.opacity(0.7))
                 .lineLimit(1)
                 .fixedSize()
             accessory()
@@ -345,6 +352,12 @@ extension WorkoutPage {
         return HeartSafetySettings(upperLimit: limit).zoneWord(hr: hr)
     }
 
+    /// V1.1 (I2): the zone word as an outlined status capsule.
+    func zoneCapsule(_ word: String, size: CGFloat = WatchScale.text(13)) -> some View {
+        StatusCapsule(text: word, color: zoneWordColor(word), size: size)
+            .accessibilityLabel("Effort \(word.lowercased())")
+    }
+
     func zoneWordColor(_ word: String) -> Color {
         switch word {
         case "EASY": return ShuttlXColor.running.mix(with: .white, by: 0.45)
@@ -369,14 +382,15 @@ extension WorkoutPage {
             // scale-to-fit; action first, the full sentence is the a11y label.
             Text(TrainingView.easeOffText)
                 .font(.system(size: bannerSize(TrainingView.easeOffText, labelSize: labelSize), weight: .bold))
-                // Amber, not red: an instruction, not an alarm (timeline mockup).
-                .foregroundColor(ShuttlXColor.ctaWarning)
+                // Amber, not red: an instruction, not an alarm (timeline mockup). V1.1 (I2):
+                // filled, as every safety instruction (outlined is for status).
+                .foregroundColor(ShuttlXColor.iconOnCTA)
                 .lineLimit(1)
                 .fixedSize()
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(ShuttlXColor.ctaWarning.opacity(0.16), in: RoundedRectangle(cornerRadius: 6))
+                .padding(.vertical, 3)
+                .background(ShuttlXColor.ctaWarning, in: RoundedRectangle(cornerRadius: 8))
         }
         .transition(.opacity.combined(with: .scale(scale: 0.9)))
         .animation(.easeInOut(duration: 0.4), value: isHighIntensityWarning)
@@ -400,13 +414,11 @@ extension WorkoutPage {
                 ForEach(lines, id: \.self) { Text($0).fixedSize() }
             }
                 .font(.system(size: size, weight: .bold))
-                .foregroundColor(ShuttlXColor.ctaWarning)
+                // V1.1 (I2): filled amber, a safety instruction.
+                .foregroundColor(ShuttlXColor.iconOnCTA)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(ShuttlXColor.ctaWarning, lineWidth: 1)
-                )
+                .background(ShuttlXColor.ctaWarning, in: RoundedRectangle(cornerRadius: 8))
             Spacer(minLength: 0)
         }
         .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -658,24 +670,19 @@ struct IntervalStepName: View {
     }
 }
 
-    // MARK: - Interval Countdown Hero (replaces the old 56pt progress ring)
-    //
-    // The countdown to the next interval transition is the most decision-critical
-    // number on the screen during interval work. It must be the largest element so
-    // a sweaty mid-treadmill glance reads it immediately. A thin capsule progress
-    // bar beneath conveys remaining time pre-attentively without the battery cost
-    // of a continuously redrawn radial ring.
-    ///
-    /// The phase column ("COOL / DOWN / 3/8") stacks one word per line so its
-    /// width is set by a 4-5 glyph word, and the countdown is solved against
-    /// what is left of the row. `showNext: false` drops the NEXT preview to pay
-    /// for a safety banner on 40mm.
+// MARK: - Interval Countdown Hero
+//
+// V1.1 (I8): the step as an outlined capsule ("WORK 3/8") above the countdown,
+// which gets the full row (cap pt(64), lower while a banner shows), then one dot
+// per step (done grey, current in the step colour, left dim) and, after a gap,
+// "NEXT · REST 1:00". Too many steps for 6 pt dots: the old step bar.
 struct IntervalCountdownHero: View {
     /// Observed directly: the countdown ticks with the engine, not with the manager.
     @ObservedObject var engine: IntervalEngine
     let rowWidth: CGFloat
     let labelSize: CGFloat
     let showNext: Bool
+    var heroCap: CGFloat = WatchScale.pt(64)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -684,73 +691,66 @@ struct IntervalCountdownHero: View {
             guard let step = engine.currentStep, step.duration > 0 else { return 0 }
             return 1.0 - (engine.currentStepTimeRemaining / step.duration)
         }()
-        let advance: CGFloat = 0.62
-        let phaseSize = WatchScale.pt(13)
         let countdown = FormattingUtils.formatTimer(max(0, engine.currentStepTimeRemaining))
-        let phaseWords = engine.currentStep.map { $0.type.displayName.uppercased().split(separator: " ").map(String.init) } ?? []
-        let counter = "\(engine.currentStepIndex + 1)/\(engine.totalStepsCount)"
-        let phaseGlyphs = max(4, counter.count, phaseWords.map(\.count).max() ?? 0)
-        // Capital words are wider than digits in the system font ("DOWN", "WARM":
-        // ~0.7em per letter in SF Compact bold), so the column uses 0.72.
-        let phaseWidth = CGFloat(phaseGlyphs) * 0.72 * phaseSize
-        let heroSize = max(16, min(WatchScale.pt(44),
-                                   (rowWidth - phaseWidth - 6) / (CGFloat(countdown.count) * advance)))
+        let stepText = "\(engine.currentStep?.type.displayName.uppercased() ?? "STEP") \(engine.currentStepIndex + 1)/\(engine.totalStepsCount)"
+        // Full row; 0.62em per glyph upper bound. Solved, never scaled.
+        let heroSize = max(16, min(heroCap, rowWidth / (CGFloat(countdown.count) * 0.62)).rounded(.down))
+        let types = engine.stepTypes
+        let dotGap: CGFloat = 4
+        let dotWidth = types.isEmpty ? 0 : min(14, (rowWidth - dotGap * CGFloat(types.count - 1)) / CGFloat(types.count))
 
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 6) {
-                Text(countdown)
-                    .font(.system(size: heroSize, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundColor(stepColor)
-                    .contentTransition(.numericText())
-                    .fixedSize()
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(phaseWords, id: \.self) { word in
-                        Text(word)
-                            .font(.system(size: phaseSize, weight: .bold))
-                            .foregroundColor(stepColor)
-                            .fixedSize()
-                    }
-                    Text(counter)
-                        .font(.system(size: phaseSize, weight: .regular))
-                        .foregroundColor(ShuttlXColor.textSecondary)
-                        .monospacedDigit()
-                        .fixedSize()
-                }
-            }
+            StatusCapsule(text: stepText, color: stepColor)
 
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(stepColor.opacity(0.15))
-                    Capsule()
-                        .fill(stepColor)
-                        .frame(width: max(0, proxy.size.width * stepProgress))
-                        .animation(.linear(duration: 1), value: stepProgress)
+            Text(countdown)
+                .font(.system(size: heroSize, weight: .heavy))
+                .monospacedDigit()
+                .foregroundColor(stepColor)
+                .contentTransition(.numericText())
+                .fixedSize()
+
+            if dotWidth >= 6 {
+                HStack(spacing: dotGap) {
+                    ForEach(Array(types.enumerated()), id: \.offset) { index, type in
+                        Capsule()
+                            .fill(index < engine.currentStepIndex ? Color.white.opacity(0.45)
+                                  : index == engine.currentStepIndex ? ShuttlXColor.forStepType(type)
+                                  : Color.white.opacity(0.14))
+                            .frame(width: dotWidth, height: WatchScale.pt(6))
+                    }
                 }
+                .accessibilityHidden(true)
+            } else {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(stepColor.opacity(0.15))
+                        Capsule()
+                            .fill(stepColor)
+                            .frame(width: max(0, proxy.size.width * stepProgress))
+                            .animation(.linear(duration: 1), value: stepProgress)
+                    }
+                }
+                .frame(height: 3)
+                .padding(.top, WatchScale.pt(3))
             }
-            .frame(height: 3)
-            .padding(.top, WatchScale.pt(3))
 
             // Next-step preview — only when there is a next step
             if showNext, let next = engine.nextStep {
                 HStack(spacing: 4) {
-                    Text("NEXT")
+                    Text("NEXT \u{00B7}")
                         .font(.system(size: labelSize, weight: .bold))
-                        .foregroundColor(ShuttlXColor.textSecondary.opacity(0.6))
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: labelSize * 0.8, weight: .semibold))
-                        .foregroundColor(ShuttlXColor.textSecondary.opacity(0.5))
+                        .foregroundColor(ShuttlXColor.textSecondary)
                     Text(next.type.displayName.uppercased())
-                        .font(.system(size: labelSize, weight: .semibold))
-                        .foregroundColor(ShuttlXColor.forStepType(next.type).opacity(0.75))
+                        .font(.system(size: labelSize, weight: .bold))
+                        .foregroundColor(ShuttlXColor.forStepType(next.type))
                     Text(formatStepDuration(next.duration))
-                        .font(.system(size: labelSize, weight: .regular))
-                        .foregroundColor(ShuttlXColor.textSecondary.opacity(0.6))
+                        .font(.system(size: labelSize, weight: .bold))
+                        .foregroundColor(ShuttlXColor.textSecondary)
                         .monospacedDigit()
                 }
                 .fixedSize()
-                .padding(.top, WatchScale.pt(4))
+                .padding(.top, WatchScale.pt(8))
                 .transition(.opacity)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: engine.currentStepIndex)
                 .accessibilityLabel("Next: \(next.type.displayName), \(formatStepDuration(next.duration))")

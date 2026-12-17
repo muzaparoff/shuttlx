@@ -65,26 +65,23 @@ struct WorkoutSummaryView: View {
     private var summaryPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("WORKOUT COMPLETE")
-                    .font(.system(size: WatchScale.text(11), weight: .bold))
-                    .tracking(WatchScale.text(11) * 0.08)
-                    .foregroundStyle(ShuttlXColor.ctaPrimary)
-                // Wave 4b (owner decision): the time above the ring at the old size,
-                // then a small parts ring with distance and BPM beside it.
+                // V1.1 (I11): the "Summary" title bar replaces the WORKOUT COMPLETE
+                // caption, so scrolled rows pass under a system bar, not the clock.
+                // The time (yellow) above the parts ring, distance and BPM beside it.
                 Text(timeText)
-                    .font(.system(size: timeSize, weight: .semibold))
+                    .font(.system(size: timeSize, weight: .heavy))
                     .monospacedDigit()
+                    .foregroundStyle(ShuttlXColor.metricTime)
                     .fixedSize()
-                    .padding(.top, WatchScale.pt(2))
                     .accessibilityLabel("Time \(FormattingUtils.formatDuration(summary.duration))")
                 HStack(alignment: .center, spacing: ringGap) {
                     partsRing
                     VStack(alignment: .leading, spacing: 0) {
                         if summary.distance > 0 {
-                            valueUnit(distanceText, summary.splitUnit.symbol, ShuttlXColor.textPrimary)
+                            valueUnit(distanceText, summary.splitUnit.symbol, ShuttlXColor.metricDistance)
                         }
                         if summary.avgHeartRate > 0 {
-                            valueUnit("\(summary.avgHeartRate)", "bpm", ShuttlXColor.heartRate)
+                            valueUnit("\(summary.avgHeartRate)", "bpm", ShuttlXColor.metricHeartRate)
                         }
                     }
                     Spacer(minLength: 0)
@@ -122,6 +119,9 @@ struct WorkoutSummaryView: View {
                 .padding(.top, WatchScale.pt(20))
         }
         .scrollIndicators(.hidden)
+        .navigationTitle("Summary")
+        .navigationBarBackButtonHidden(true)
+        .fontDesign(.rounded)
         #if DEBUG
         .defaultScrollAnchor(ProcessInfo.processInfo.environment["SHUTTLX_SNAPSHOT_SCROLL"] == "bottom" ? .bottom : nil)
         #endif
@@ -140,17 +140,17 @@ struct WorkoutSummaryView: View {
 
     // MARK: Parts ring (D1)
 
-    private var ringSize: CGFloat { WatchScale.pt(44) }
+    private var ringSize: CGFloat { WatchScale.pt(54) }
     private var ringLine: CGFloat { WatchScale.pt(6) }
     private var ringGap: CGFloat { WatchScale.pt(10) }
     private var sideUnitSize: CGFloat { WatchScale.pt(13) }
     private var distanceText: String { FormattingUtils.formatDistanceValue(summary.distance, unit: summary.splitUnit) }
     private var timeText: String { FormattingUtils.formatTimer(summary.duration) }
 
-    /// The old pt(38), lowered only if the string would not fit the row
+    /// pt(32), lowered only if the string would not fit the row
     /// (0.62em per glyph, the watch's upper bound for monospaced digits).
     private var timeSize: CGFloat {
-        min(WatchScale.pt(38), ((WatchScale.width - 16) / (CGFloat(timeText.count) * 0.62)).rounded(.down))
+        min(WatchScale.pt(32), ((WatchScale.width - 16) / (CGFloat(timeText.count) * 0.62)).rounded(.down))
     }
 
     /// Distance and BPM share one size, solved for the column beside the ring.
@@ -160,8 +160,8 @@ struct WorkoutSummaryView: View {
             let unitWidth = CGFloat(unit.count) * 0.62 * sideUnitSize + 3
             return (column - unitWidth) / (CGFloat(value.count) * 0.62)
         }
-        // pt(18): two lines stay within the ring's height, so Done keeps its place on 40mm.
-        return min(WatchScale.pt(18), fit(distanceText, summary.splitUnit.symbol), fit("\(summary.avgHeartRate)", "bpm")).rounded(.down)
+        // pt(22): two lines stay within the pt(54) ring's height, so Done keeps its place on 40mm.
+        return min(WatchScale.pt(22), fit(distanceText, summary.splitUnit.symbol), fit("\(summary.avgHeartRate)", "bpm")).rounded(.down)
     }
 
     private var partsTotal: TimeInterval { summary.segments.reduce(0) { $0 + max(0, $1.duration) } }
@@ -206,7 +206,8 @@ struct WorkoutSummaryView: View {
                 .monospacedDigit()
                 .foregroundStyle(color)
             Text(unit)
-                .font(.system(size: sideUnitSize))
+                .font(.system(size: sideUnitSize, weight: .bold))
+                .foregroundStyle(color.opacity(0.7))
         }
         .fixedSize()
         .accessibilityElement(children: .combine)
@@ -327,30 +328,23 @@ struct EffortView: View {
             VStack(spacing: 0) {
                 Text("How hard was it?")
                     .font(.system(size: WatchScale.pt(15), weight: .heavy))
-                Text("\(value)")
-                    .font(.system(size: WatchScale.pt(58), weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(ShuttlXColor.ctaWarning)
-                    .fixedSize()
+                // V1.1 (I12): a white ring around the number, filled to the answer
+                // (amber is kept for instructions).
+                ZStack {
+                    GlassRing(progress: Double(value) / 10, accentColor: ShuttlXColor.textPrimary,
+                              trackOpacity: 0.18, lineWidth: WatchScale.pt(6))
+                    Text("\(value)")
+                        .font(.system(size: WatchScale.pt(40), weight: .heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(ShuttlXColor.textPrimary)
+                        .fixedSize()
+                }
+                .frame(width: WatchScale.pt(78), height: WatchScale.pt(78))
+                .padding(.top, WatchScale.pt(6))
                 Text(Self.word(value))
-                    .font(.system(size: WatchScale.pt(12), weight: .bold))
-                    .foregroundStyle(ShuttlXColor.ctaWarning)
-                HStack(spacing: 3) {
-                    ForEach(0...10, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(i <= value ? ShuttlXColor.ctaWarning : Color.white.opacity(0.14))
-                            .frame(height: WatchScale.pt(8))
-                    }
-                }
-                .padding(.top, WatchScale.pt(10))
-                HStack {
-                    Text("0 rest")
-                    Spacer()
-                    Text("10 max")
-                }
-                .font(.system(size: WatchScale.text(10)))
-                .foregroundStyle(ShuttlXColor.textSecondary)
-                .padding(.top, WatchScale.pt(4))
+                    .font(.system(size: WatchScale.pt(13), weight: .bold))
+                    .foregroundStyle(ShuttlXColor.textPrimary)
+                    .padding(.top, WatchScale.pt(4))
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("How hard was it?")
@@ -375,6 +369,7 @@ struct EffortView: View {
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .fontDesign(.rounded)
         .focusable()
         .focused($focused)
         .digitalCrownRotation($crown, from: 0, through: 10, by: 1, sensitivity: .low,

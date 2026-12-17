@@ -19,6 +19,8 @@ struct StartTrainingView: View {
         VStack(spacing: 0) {
             Group {
                 if let weekMinutes {
+                    // V1.1 asked for "THIS WEEK · N of 150 min"; it shares the line with the
+                    // system clock and ran into it on 40mm and 46mm, so the short form stays.
                     Text("\(weekMinutes) of \(WeekMinutes.goal) min")
                         .accessibilityLabel("This week")
                         .accessibilityValue("\(weekMinutes) of \(WeekMinutes.goal) minutes")
@@ -27,10 +29,10 @@ struct StartTrainingView: View {
                 }
             }
                 .font(.system(size: WatchScale.text(11), weight: .bold))
-                .tracking(WatchScale.text(11) * 0.08)
                 .monospacedDigit()
                 .foregroundStyle(ShuttlXColor.ctaPrimary)
                 .lineLimit(1)
+                .fixedSize()
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if workoutManager.authorizationDenied {
@@ -68,11 +70,12 @@ struct StartTrainingView: View {
             // D1: thin static week ring around Start, drawn outside the layout (no
             // added height). Dim so it never reads as a pressed or selected state.
             .background {
+                // V1.1: the V1 weight, full green (never red).
                 GlassRing(progress: Double(weekMinutes ?? 0) / Double(WeekMinutes.goal),
-                          accentColor: ShuttlXColor.ctaPrimary.opacity(0.4),
-                          trackOpacity: 0.35, lineWidth: WatchScale.pt(3))
-                    .frame(width: WatchScale.pt(104) + 2 * WatchScale.pt(6),
-                           height: WatchScale.pt(104) + 2 * WatchScale.pt(6))
+                          accentColor: ShuttlXColor.ctaPrimary,
+                          trackOpacity: 0.2, lineWidth: WatchScale.pt(6))
+                    .frame(width: WatchScale.pt(104) + 2 * WatchScale.pt(9),
+                           height: WatchScale.pt(104) + 2 * WatchScale.pt(9))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -114,6 +117,7 @@ struct StartTrainingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .toolbar(.hidden, for: .navigationBar)
         .background(Color.black.ignoresSafeArea())
+        .fontDesign(.rounded)
         // Home reappears after every workout (summary Done), so this also refreshes then.
         .task { weekMinutes = await loadWeekMinutes() }
     }
@@ -171,9 +175,10 @@ struct ProgramsListView: View {
                                 Text(template.name)
                                     .font(ShuttlXFont.watchTemplateTitle)
                                     .foregroundStyle(ShuttlXColor.textPrimary)
-                                Text(template.summaryText)
+                                Text(Self.rowSubtitle(template))
                                     .font(ShuttlXFont.cardCaption)
                                     .foregroundStyle(ShuttlXColor.textSecondary)
+                                    .lineLimit(1)
                                 if let last = lastSession, last.templateID == template.id {
                                     lastSubtitle(last)
                                 }
@@ -183,6 +188,7 @@ struct ProgramsListView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, ShuttlXSpacing.lg)
                         .padding(.vertical, ShuttlXSpacing.md)
+                        .overlay(alignment: .leading) { rowBar(Self.barColor(template)) }
                     }
                     .buttonStyle(WatchGlassRowButtonStyle())
                     .accessibilityLabel("\(template.name), \(template.summaryText)")
@@ -203,6 +209,7 @@ struct ProgramsListView: View {
             .padding(.horizontal, ShuttlXSpacing.xs)
         }
         .navigationTitle("Mixed")
+        .fontDesign(.rounded)
         .onAppear { loadLastSession() }
     }
 
@@ -239,19 +246,43 @@ struct ProgramsListView: View {
                         .foregroundStyle(ShuttlXColor.textPrimary)
                         .fixedSize()
                 }
-                Text("Sets with rest checks")
+                // V1.1 (I5): one line on 40mm.
+                Text("Sets + rest checks")
                     .font(ShuttlXFont.cardCaption)
                     .foregroundStyle(ShuttlXColor.textSecondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, ShuttlXSpacing.lg)
             .padding(.vertical, ShuttlXSpacing.md)
+            .overlay(alignment: .leading) { rowBar(ShuttlXColor.metricHeartRate) }
         }
         .buttonStyle(WatchGlassRowButtonStyle())
         .accessibilityLabel("Heart Recovery, sets with rest checks")
         .accessibilityHint("Starts a gym session. You start and end each set yourself.")
+    }
+
+    /// V1.1: colour bar on the row's leading edge.
+    private func rowBar(_ color: Color) -> some View {
+        Capsule().fill(color)
+            .frame(width: 4)
+            .padding(.vertical, ShuttlXSpacing.md)
+            .padding(.leading, 4)
+            .accessibilityHidden(true)
+    }
+
+    /// "5× · 11m": `summaryText` without "total", so it fits one line on 40mm (V1.1 I5).
+    /// VoiceOver keeps the full `summaryText`.
+    static func rowSubtitle(_ template: WorkoutTemplate) -> String {
+        let minutes = Int(template.totalDuration) / 60
+        let work = template.intervals.filter { $0.type == .work }.count * template.repeatCount
+        return work > 0 ? "\(work)\u{00D7} \u{00B7} \(minutes)m" : "\(minutes)m"
+    }
+
+    /// A template's bar: the colour of its first work step, else green.
+    static func barColor(_ template: WorkoutTemplate) -> Color {
+        template.allSteps.first(where: { $0.type == .work }).map { ShuttlXColor.forStepType($0.type) }
+            ?? ShuttlXColor.ctaPrimary
     }
 
     private func lastSubtitle(_ session: TrainingSession) -> some View {

@@ -32,6 +32,9 @@ class IntervalEngine: ObservableObject {
         currentStep.map { stepStartElapsed + $0.duration }
     }
 
+    /// Type of every step in order (interval page step dots). Set with `totalStepsCount`.
+    var stepTypes: [IntervalType] { allSteps.map(\.type) }
+
     // MARK: - Setup
 
     func configure(template: WorkoutTemplate) {

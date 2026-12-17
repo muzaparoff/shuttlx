@@ -91,6 +91,7 @@ struct TrainingView: View, WorkoutPage {
                 )
             } else if let stage = endPrompt {
                 EndWorkoutPrompt(stage: stage, summaryLine: endSummaryLine,
+                                 timeText: endTimeText, distanceText: distanceText,
                                  onEndAndSave: {
                                      endPrompt = nil
                                      workoutManager.finishAndSave()
@@ -116,6 +117,8 @@ struct TrainingView: View, WorkoutPage {
                 )
             }
         }
+        // V1.1: rounded numerals on every workout page and prompt (still monospaced digits).
+        .fontDesign(.rounded)
         // Reads HR in its own body, so an HR sample does not re-render this view.
         .background(HeartLimitModeTracker(hrCalculator: hrCalculator, isOn: $heartLimitModeOn))
         #if DEBUG

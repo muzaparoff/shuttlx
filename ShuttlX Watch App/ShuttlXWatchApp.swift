@@ -83,7 +83,8 @@ struct ShuttlXWatchApp: App {
                         .environment(sharedDataManager)
                         .environment(workoutManager)
                 } else if screen == "summary" || screen == "effort" {
-                    Group {
+                    // In a NavigationStack like the app (ContentView): the "Summary" title bar.
+                    NavigationStack {
                         if let summary = workoutManager.pendingSummary {
                             WorkoutSummaryView(summary: summary, startOnEffort: screen == "effort") {}
                         } else {
@@ -99,7 +100,9 @@ struct ShuttlXWatchApp: App {
                                                           gym: env["SHUTTLX_SNAPSHOT_GYM"] != nil)
                     }
                 } else {
-                TrainingView()
+                // Inside a NavigationStack like the app (ContentView): the clock-line
+                // toolbar items need one.
+                NavigationStack { TrainingView() }
                     .environment(ThemeManager.shared)
                     .environment(\.isLuminanceReduced, env["SHUTTLX_SNAPSHOT_AOD"] == "1")
                     .environment(sharedDataManager)

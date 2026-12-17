@@ -31,7 +31,8 @@ extension AppTheme {
             hrZone4: .orange,
             hrZone5: .red,
             stepWork: .green,
-            stepRest: .orange,
+            // Watch V1.1: rest steps use the distance cyan (#64D2FF); iOS keeps orange.
+            stepRest: Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 1.0),
             stepWarmup: .blue,
             stepCooldown: .blue,
             pace: .purple,

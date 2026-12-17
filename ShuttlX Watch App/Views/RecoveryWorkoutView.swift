@@ -23,86 +23,98 @@ struct RecoveryWorkoutView: View, WorkoutPage {
 
     var body: some View {
         let hr = workoutManager.heartRate
-        // EASY / STEADY / HARD and its colour; nil without HR or without a limit.
-        let zone = heartZoneWord.map { (word: $0, color: zoneWordColor($0)) }
-        // A banner is showing: the rest badges step aside to pay for it on 40mm.
+        let word = heartZoneWord
+        // A banner is showing: the rest rings step aside to pay for it on 40mm.
         let bannerShown = isHighIntensityWarning || workoutManager.noHeartRateDetected
-        let zoneSize = WatchScale.pt(16)
-        // Side column is as wide as its longest word ("STEADY", heavy ~0.7em).
-        let sideWidth = zoneSize * 0.7 * 6
-        let gap = WatchScale.pt(6)
-        // Three tabular digits (0.62em upper bound) must fit next to the side column.
-        let hrSize = min(WatchScale.pt(52), (WatchScale.width - 16 - sideWidth - gap) / (3 * 0.62))
+        let h = WatchScale.height
+        let unitSize = WatchScale.text(11)
+        let timeSize = WatchScale.pt(16)
+        let capsuleSize = WatchScale.text(13)
+        let ring = Self.ringDiameter
+        let captionSize = WatchScale.text(10)
+        let buttonHeight = max(44, WatchScale.pt(50))
+        let bannerLabel = max(10, h * 0.08)
+        // V1.1 (I7): every row but the HR hero has a fixed height, so the hero is
+        // solved from what is left of the page (cap pt(50)) and from the row width
+        // (three digits at 0.62em plus "BPM"). Solved, never scaled.
+        let fixed = unitSize * 1.2                                   // tag line
+            + max(timeSize * 1.2, capsuleSize * 1.4 + 3)             // time + zone capsule
+            + 2 * WatchScale.pt(4)
+            + max(ring + captionSize * 1.2 + 2, bannerLabel * 2.4 + 8) // rest rings or banner
+            + 4 + buttonHeight
+        let available = (pageHeight ?? h * 0.89) - max(10, h * 0.055) - fixed
+        let widthFit = (WatchScale.width - 16 - CGFloat(3) * 0.62 * unitSize - 4) / (3 * 0.62)
+        let hrSize = max(24, min(WatchScale.pt(50), widthFit, available / 1.2).rounded(.down))
         #if DEBUG
         let _ = BodyCounter.hit("RecoveryWorkoutView")
         let _ = BodyCounter.enabled ? Self._printChanges() : ()
         #endif
 
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(spacing: 0) {
             GymStateTag()
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            WorkoutClockReader(clock: workoutManager.clock) { elapsed in
-                Text(FormattingUtils.formatTimer(elapsed))
-                    .font(.system(size: WatchScale.pt(16), weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(ShuttlXColor.textSecondary)
-                    .fixedSize()
-                    .accessibilityLabel("Elapsed time \(FormattingUtils.formatTimer(elapsed))")
+            // Total time stays on the gym page (yellow), the zone word right after it:
+            // the right end of this row meets the system clock on 46mm (snapshot 2026-12-17).
+            HStack(alignment: .center, spacing: 6) {
+                WorkoutClockReader(clock: workoutManager.clock) { elapsed in
+                    Text(FormattingUtils.formatTimer(elapsed))
+                        .font(.system(size: timeSize, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(workoutManager.isPaused ? ShuttlXColor.ctaWarning : ShuttlXColor.metricTime)
+                        .fixedSize()
+                        .accessibilityLabel("Elapsed time \(FormattingUtils.formatTimer(elapsed))")
+                }
+                if let word { zoneCapsule(word, size: capsuleSize) }
+                Spacer(minLength: 0)
             }
-            .padding(.top, WatchScale.pt(2))
+            .padding(.top, WatchScale.pt(4))
 
-            // HR hero; the colour is the HR colour, the word carries the zone.
-            HStack(alignment: .center, spacing: gap) {
+            Spacer(minLength: WatchScale.pt(2))
+
+            // HR hero in the heart-rate red; the capsule above carries the zone.
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(hr > 0 ? "\(hr)" : "\u{2014}")
-                    .font(.system(size: hrSize, weight: .bold))
+                    .font(.system(size: hrSize, weight: .heavy))
                     .monospacedDigit()
-                    .foregroundStyle(hr > 0 ? ShuttlXColor.heartRate : ShuttlXColor.textSecondary)
+                    .foregroundStyle(hr > 0 ? ShuttlXColor.metricHeartRate : ShuttlXColor.textSecondary)
                     .contentTransition(.numericText())
                     .fixedSize()
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("BPM")
-                        .font(.system(size: WatchScale.text(11), weight: .bold))
-                        .foregroundStyle(ShuttlXColor.textSecondary)
-                        .fixedSize()
-                    if let zone {
-                        Text(zone.word)
-                            .font(.system(size: zoneSize, weight: .heavy))
-                            .foregroundStyle(zone.color)
-                            .fixedSize()
-                    }
-                }
+                Text("BPM")
+                    .font(.system(size: unitSize, weight: .bold))
+                    .foregroundStyle(ShuttlXColor.metricHeartRate.opacity(0.7))
+                    .fixedSize()
             }
-            .padding(.top, WatchScale.pt(2))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(hr > 0
-                                ? "Heart rate \(hr) beats per minute" + (zone.map { ", effort \($0.word.lowercased())" } ?? "")
+                                ? "Heart rate \(hr) beats per minute" + (word.map { ", effort \($0.lowercased())" } ?? "")
                                 : "Heart rate no data")
             .accessibilityAddTraits(.updatesFrequently)
 
-            if workoutManager.recoveryState == .rest && !bannerShown {
-                WorkoutClockReader(clock: workoutManager.clock) { _ in
-                    let rest = restElapsed
-                    HStack(spacing: 6) {
-                        milestoneBadge(label: "1:00", reached: rest >= 60, value: workoutManager.latestHRR1)
-                        milestoneBadge(label: "2:00", reached: rest >= 120, value: workoutManager.latestHRR2)
-                    }
-                }
-                .padding(.top, WatchScale.pt(4))
+            Spacer(minLength: WatchScale.pt(2))
+
+            if bannerShown {
+                gymSafetyBanner
+            } else if workoutManager.recoveryState == .rest {
+                // Only a rest follows the clock; the other states draw the rings once.
+                WorkoutClockReader(clock: workoutManager.clock) { _ in restRings(rest: restElapsed) }
+            } else {
+                restRings(rest: nil)
             }
 
-            Spacer(minLength: 0)
-
-            gymSafetyBanner
-                .padding(.bottom, bannerShown ? 4 : 0)
+            Spacer(minLength: 4)
 
             GymSetButton()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 8)
         // Keep the button clear of the TabView page dots.
         .padding(.bottom, max(10, WatchScale.height * 0.055))
         .frame(height: pageHeight)
     }
+
+    /// pt(34), at least 36 so "1:00" at the 10 pt floor fits inside the line on 40mm.
+    static var ringDiameter: CGFloat { max(36, WatchScale.pt(34)) }
 
     /// Wall-clock rest time, read inside a 1 Hz `WorkoutClockReader` so only these
     /// subtrees re-render each second (the manager publishes `restStartTime` once per rest).
@@ -110,30 +122,49 @@ struct RecoveryWorkoutView: View, WorkoutPage {
         workoutManager.restStartTime.map { Date().timeIntervalSince($0) } ?? 0
     }
 
-    private func milestoneBadge(label: String, reached: Bool, value: Int?) -> some View {
-        let size = WatchScale.text(10)
-        return HStack(spacing: 2) {
-            Text(label)
-                .font(.system(size: size, weight: .bold))
-                .monospacedDigit()
-            if reached, let v = value {
-                Text("-\(v)")
-                    .font(.system(size: size, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundColor(ShuttlXColor.ctaPrimary)
-            }
+    /// The 1:00 and 2:00 rest marks as two fixed rings (always the same row height).
+    private func restRings(rest: TimeInterval?) -> some View {
+        HStack(spacing: 6) {
+            restRing(minute: 1, rest: rest, value: workoutManager.latestHRR1)
+            restRing(minute: 2, rest: rest, value: workoutManager.latestHRR2)
         }
-        .fixedSize()
-        .foregroundColor(reached ? ShuttlXColor.textPrimary : ShuttlXColor.textSecondary)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 4)
-            .fill(reached ? ShuttlXColor.positive.opacity(0.25) : ShuttlXColor.surface))
-        .overlay(RoundedRectangle(cornerRadius: 4)
-            .stroke(reached ? ShuttlXColor.positive.opacity(0.6) : ShuttlXColor.surfaceBorder, lineWidth: 1))
-        .accessibilityLabel(reached
-                            ? (value.map { "\(label) mark: \($0) BPM drop" } ?? "\(label) reached")
-                            : "\(label) mark not yet reached")
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Grey track with "1:00" before a rest; fills in the distance cyan during one; a
+    /// captured mark shows the drop ("−24") and "BPM · 1 MIN" under it. Neutral cyan,
+    /// never green or red: it describes, it does not judge.
+    private func restRing(minute: Int, rest: TimeInterval?, value: Int?) -> some View {
+        let mark = TimeInterval(minute * 60)
+        let label = "\(minute):00"
+        let done = value != nil && (rest.map { $0 >= mark } ?? true)
+        let fraction = done ? 1 : rest.map { min(1, $0 / mark) } ?? 0
+        let d = Self.ringDiameter
+        let line = max(3, WatchScale.pt(4))
+        let inside = done ? "\u{2212}\(value ?? 0)" : label
+        let insideSize = max(10, min(WatchScale.pt(12), (d - 2 * line - 2) / (CGFloat(inside.count) * 0.62))).rounded(.down)
+        let cyan = ShuttlXColor.metricDistance
+        return VStack(spacing: 2) {
+            ZStack {
+                GlassRing(arcs: fraction > 0 ? [GlassRing.Arc(fraction: fraction, color: cyan)] : [],
+                          trackColor: .white, trackOpacity: 0.18, lineWidth: line)
+                Text(inside)
+                    .font(.system(size: insideSize, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(done ? cyan : ShuttlXColor.textSecondary)
+                    .fixedSize()
+            }
+            .frame(width: d, height: d)
+            Text("BPM \u{00B7} \(minute) MIN")
+                .font(.system(size: WatchScale.text(10), weight: .bold))
+                .foregroundStyle(cyan.opacity(0.7))
+                .fixedSize()
+                .opacity(done ? 1 : 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(done
+                            ? "\(label) mark: \(value ?? 0) BPM drop"
+                            : rest != nil ? "\(label) mark not yet reached" : "\(label) mark")
     }
 }
 
@@ -156,7 +187,8 @@ struct GymStateTag: View {
                 // The rest clock feeds the 1:00 / 2:00 marks; only this tag re-renders per second.
                 WorkoutClockReader(clock: workoutManager.clock) { _ in
                     let rest = workoutManager.restStartTime.map { Date().timeIntervalSince($0) } ?? 0
-                    tag("\u{25CF} REST \(FormattingUtils.formatTimer(rest))", ShuttlXColor.ctaWarning,
+                    // V1.1: rest in the distance cyan (amber is for paused and instructions).
+                    tag("\u{25CF} REST \(FormattingUtils.formatTimer(rest))", ShuttlXColor.metricDistance,
                         a11y: "Rest \(FormattingUtils.formatTimer(rest))")
                 }
             }

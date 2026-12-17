@@ -73,6 +73,15 @@ struct ThemeColors: Equatable {
     // Card backgrounds
     var cardBackground: Color = Color(.secondarySystemBackground)
 
+    // Metric colours, one per metric everywhere (watch V1.1, 2026-12). The watch uses
+    // them; iOS mirrors the names and does not use them yet.
+    var metricTime: Color      = Color(red: 1.0, green: 0xD6 / 255, blue: 0x0A / 255)        // #FFD60A
+    var metricDistance: Color  = Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 1.0)        // #64D2FF
+    var metricPace: Color      = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255) // #30D158
+    var metricSpeed: Color     = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 1.0)        // #0A84FF
+    var metricHeartRate: Color = Color(red: 1.0, green: 0x45 / 255, blue: 0x3A / 255)        // #FF453A
+    var metricCalories: Color  = Color(red: 1.0, green: 0x6A / 255, blue: 0xB0 / 255)        // #FF6AB0
+
     // Watch surfaces
     var watchCardBackground: Color   = Color.white.opacity(0.12)
     var watchButtonBackground: Color = Color.white.opacity(0.15)

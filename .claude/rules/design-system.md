@@ -64,6 +64,9 @@ Reuse as: chart frame, progress indicator, summary medal, empty/loading state. `
 - CTA colors: `.ctaPrimary`, `.ctaDestructive`, `.ctaWarning`
 - Text colors: `.textPrimary`, `.textSecondary`
 - Surface colors: `.background`, `.surface`, `.surfaceBorder`
+- Metric colours (one colour per metric, everywhere; watch V1.1, 2026-12-17; tokens in `ThemeColors` on both targets, bridged as `ShuttlXColor.metric*`): `metricTime` #FFD60A (total time, countdown, summary time), `metricDistance` #64D2FF (distance, rest step, HR drop in the rest rings), `metricPace` #30D158 (pace, run / work step; buttons keep `ctaPrimary` / `ctaDestructive`), `metricSpeed` #0A84FF (cycling speed), `metricHeartRate` #FF453A (BPM), `metricCalories` #FF6AB0 (calories). Warning stays `ctaWarning` (amber, system orange on the watch; paused, walk tag, instructions). Zone colours are unchanged (EASY pale green, STEADY green, HARD orange).
+- Units take their number's colour at 70 % opacity (`KM`, `/KM`, `BPM`, `KCAL`, `KM/H`), not grey.
+- Open: the watch `stepRest` is cyan (`CleanTheme`, V1.1); the iOS `ThemeColors.stepRest` is still orange. Mirror divergence, pending owner approval.
 
 ## Accessibility colour and motion (Oct 2026)
 
@@ -101,6 +104,12 @@ Reuse as: chart frame, progress indicator, summary medal, empty/loading state. `
 ## Numerics
 
 - All numeric displays must use `.monospacedDigit()` for stable layout
+- Watch numerals: system font, rounded design (`.fontDesign(.rounded)`), `.monospacedDigit()`; hero numbers `.heavy`, other numbers `.bold`, small labels `.bold` small caps (V1.1)
+
+## Status capsules (watch V1.1, 2026-12-17)
+
+- `StatusCapsule(text:color:size:)` (`ShuttlX Watch App/Components/WatchScreenParts.swift`) is the status read-out: colour at 18 % fill, 1.5 pt stroke, coloured heavy text. Used for the zone word and the interval step ("WORK 3/8", "REST 4/8").
+- Filled colour is for buttons and safety instructions only ("Ease off — HR high", the no-HR banner). Outlined = status, filled = action.
 
 ## Accessibility
 

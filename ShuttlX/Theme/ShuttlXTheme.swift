@@ -70,6 +70,14 @@ enum ShuttlXColor {
     static var paceModerate: Color { colors.paceModerate }
     static var paceEasy: Color { colors.paceEasy }
 
+    // Metric colours (watch V1.1): time, distance, pace, speed, heart rate, calories.
+    static var metricTime: Color { colors.metricTime }
+    static var metricDistance: Color { colors.metricDistance }
+    static var metricPace: Color { colors.metricPace }
+    static var metricSpeed: Color { colors.metricSpeed }
+    static var metricHeartRate: Color { colors.metricHeartRate }
+    static var metricCalories: Color { colors.metricCalories }
+
     // Gradients
     static var workoutGradient: LinearGradient {
         LinearGradient(

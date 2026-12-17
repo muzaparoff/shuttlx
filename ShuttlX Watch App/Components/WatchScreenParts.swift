@@ -75,6 +75,33 @@ extension View {
     }
 }
 
+/// V1.1 (I2): outlined = status, filled = button. The zone word, the interval step
+/// and any other state read-out: colour at 18 % fill, 1.5 pt stroke, coloured text.
+/// Filled colour is kept for buttons and safety instructions only.
+struct StatusCapsule: View {
+    let text: String
+    let color: Color
+    var size: CGFloat = WatchScale.text(13)
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: size, weight: .heavy, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, size * 0.55)
+            .padding(.vertical, size * 0.18)
+            .background(color.opacity(0.18), in: Capsule())
+            .overlay(Capsule().stroke(color, lineWidth: 1.5))
+    }
+
+    /// Width the capsule takes for `text` at `size` (0.72em per capital, heavy).
+    static func width(_ text: String, size: CGFloat) -> CGFloat {
+        CGFloat(text.count) * 0.72 * size + size * 1.1 + 3
+    }
+}
+
 /// Thin capsule bar filled to `fraction` (zone bar, heart-limit bar).
 struct WatchFillBar<Fill: ShapeStyle>: View {
     let fraction: Double

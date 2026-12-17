@@ -2816,7 +2816,9 @@ class WatchWorkoutManager: NSObject {
         // Advance to step 3/8 (index 2, a 120s work step) at 01:48 remaining:
         // elapsed 1 clears the 1s warmup, 2 clears the 1s work, 14 → 12s into
         // the 120s step (108s remaining).
-        for i in 1...14 { engine.tick(heartRate: 142, distance: 3.42, workoutElapsed: TimeInterval(i)) }
+        // SHUTTLX_SNAPSHOT_TICKS=<n> moves it on (e.g. 140: the 60 s rest step, 42 s left).
+        let ticks = ProcessInfo.processInfo.environment["SHUTTLX_SNAPSHOT_TICKS"].flatMap(Int.init) ?? 14
+        for i in 1...max(1, ticks) { engine.tick(heartRate: 142, distance: 3.42, workoutElapsed: TimeInterval(i)) }
         intervalEngine = engine
     }
     #endif

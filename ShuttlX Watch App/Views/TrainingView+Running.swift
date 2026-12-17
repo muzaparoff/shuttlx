@@ -30,22 +30,29 @@ struct RunningPage: View, WorkoutPage {
         let noHR = workoutManager.noHeartRateDetected
         let labelSize = max(10, screenHeight * 0.08)
 
-        return VStack(alignment: .leading, spacing: 0) {
+        // V1.1: tag on the clock line (I1 spike: a toolbar item renders a row lower on
+        // watchOS 27, so the tag row stays), then an even, centred stack in the metric
+        // colours: time (hero) / distance / pace or speed / BPM + zone capsule.
+        return VStack(spacing: 0) {
             // Paused: the word, not just the amber clock (colour alone is not a state).
             Text(paused ? "\u{23F8}\u{FE0E} PAUSED" : "\u{25CF} \(activity.watchTag)")
                 .font(.system(size: WatchScale.text(11), weight: .bold))
                 .tracking(WatchScale.text(11) * 0.08)
                 .foregroundStyle(tagColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(paused ? "Paused" : activity == .unknown ? workoutManager.workoutName : activity.displayName)
+
+            Spacer(minLength: WatchScale.pt(2))
 
             ElapsedTimerText(referenceDate: workoutManager.timerReferenceDate,
                              clock: workoutManager.clock,
                              baseSize: WatchScale.pt(44),
                              availableWidth: screenWidth - 16,
-                             weight: .semibold,
-                             color: paused ? ShuttlXColor.ctaWarning : ShuttlXColor.textPrimary)
+                             weight: .heavy,
+                             color: paused ? ShuttlXColor.ctaWarning : ShuttlXColor.metricTime)
                 .modifier(PausePulse(active: paused, low: 0.35))
-                .padding(.top, WatchScale.pt(4))
+
+            Spacer(minLength: WatchScale.pt(4))
 
             Group {
                 if isHighIntensityWarning {
@@ -53,51 +60,48 @@ struct RunningPage: View, WorkoutPage {
                 } else if noHR {
                     noHeartRateBanner(labelSize: labelSize)
                 } else {
-                    unitNumber(compactDistanceValue, compactDistanceUnit, ShuttlXColor.textPrimary,
+                    unitNumber(compactDistanceValue, compactDistanceUnit, ShuttlXColor.metricDistance,
                                WatchScale.pt(24), WatchScale.text(11)) { EmptyView() }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("Distance \(accessibleDistance)")
                 }
             }
-            .padding(.top, WatchScale.pt(8))
 
             // The switch toast wins; a split toast waits behind it (WatchWorkoutManager).
             if let sw = workoutManager.activitySwitch {
-                activitySwitchToast(sw).padding(.top, WatchScale.pt(6))
+                Spacer(minLength: WatchScale.pt(4))
+                activitySwitchToast(sw)
             } else if let split = workoutManager.splitToast {
-                splitToastView(split).padding(.top, WatchScale.pt(6))
+                Spacer(minLength: WatchScale.pt(4))
+                splitToastView(split)
             } else if !noHR {
-                paceRow.padding(.top, WatchScale.pt(6))
+                Spacer(minLength: WatchScale.pt(4))
+                paceRow
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: WatchScale.pt(4))
 
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
+            HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(hr > 0 ? "\(hr)" : "\u{2014}")
-                        .font(.system(size: WatchScale.pt(30), weight: .semibold))
+                        .font(.system(size: WatchScale.pt(30), weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(ShuttlXColor.heartRate)
+                        .foregroundStyle(ShuttlXColor.metricHeartRate)
                         .fixedSize()
                     Text("BPM")
                         .font(.system(size: WatchScale.text(11), weight: .bold))
-                        .foregroundStyle(ShuttlXColor.textSecondary)
+                        .foregroundStyle(ShuttlXColor.metricHeartRate.opacity(0.7))
                         .fixedSize()
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(hr > 0 ? "Heart rate \(hr) beats per minute" : "Heart rate no data")
                 .accessibilityAddTraits(.updatesFrequently)
-                Spacer(minLength: 4)
                 if let word {
-                    Text(word)
-                        .font(.system(size: WatchScale.pt(15), weight: .heavy))
-                        .foregroundStyle(zoneWordColor(word))
-                        .fixedSize()
-                        .accessibilityLabel("Effort \(word.lowercased())")
+                    zoneCapsule(word)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 8)
         // Keep the last line clear of the TabView page dots.
         .padding(.bottom, max(10, screenHeight * 0.055))
@@ -112,13 +116,13 @@ struct RunningPage: View, WorkoutPage {
     @ViewBuilder
     private var paceRow: some View {
         if showsSpeed {
-            unitNumber(speedValueText, speedUnit, ShuttlXColor.cycling,
+            unitNumber(speedValueText, speedUnit, ShuttlXColor.metricSpeed,
                        WatchScale.pt(24), WatchScale.text(11)) { EmptyView() }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(speedValueText == "\u{2014}" ? "Speed no data"
                                     : "Speed \(speedValueText) \(distanceUnit == .mi ? "miles" : "kilometers") per hour")
         } else {
-            unitNumber(paceValueText, distanceUnit.paceSuffix.uppercased(), ShuttlXColor.running,
+            unitNumber(paceValueText, distanceUnit.paceSuffix.uppercased(), ShuttlXColor.metricPace,
                        WatchScale.pt(24), WatchScale.text(11)) { EmptyView() }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(accessiblePace)
@@ -149,7 +153,9 @@ struct HeartLimitPage: View, WorkoutPage {
         let paused = workoutManager.isPaused
         let activity = workoutManager.currentActivity
         let pill = over ? TrainingView.easeOffText : "Near your limit"
-        let pillSize = min(WatchScale.pt(13), (screenWidth - 16 - 2 * WatchScale.pt(12)) / (CGFloat(pill.count) * 0.62))
+        // V1.1 (I6): full-width pill, text at the label size (mockup 15 px) unless it
+        // would not fit, about twice the text height tall.
+        let pillSize = bannerSize(pill, labelSize: WatchScale.pt(15))
         let small = WatchScale.text(11)
         return VStack(alignment: .leading, spacing: 0) {
             if gym {
@@ -163,7 +169,7 @@ struct HeartLimitPage: View, WorkoutPage {
                     .accessibilityLabel(paused ? "Paused" : activity == .unknown ? workoutManager.workoutName : activity.displayName)
             }
             Text("\(hr)")
-                .font(.system(size: WatchScale.pt(58), weight: .semibold))
+                .font(.system(size: WatchScale.pt(58), weight: .heavy))
                 .monospacedDigit()
                 .foregroundStyle(over ? ShuttlXColor.ctaWarning : ShuttlXColor.textPrimary)
                 .fixedSize()
@@ -180,14 +186,12 @@ struct HeartLimitPage: View, WorkoutPage {
                 .foregroundStyle(over ? ShuttlXColor.iconOnCTA : ShuttlXColor.ctaWarning)
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.vertical, WatchScale.pt(6))
-                .padding(.horizontal, WatchScale.pt(12))
+                .frame(maxWidth: .infinity, minHeight: (pillSize * 2.2).rounded())
                 .background {
-                    // Filled above the limit; outline only while near it (warn before error).
-                    RoundedRectangle(cornerRadius: 12).fill(ShuttlXColor.ctaWarning.opacity(over ? 1 : 0))
-                    RoundedRectangle(cornerRadius: 12).stroke(ShuttlXColor.ctaWarning, lineWidth: 1)
+                    // Filled above the limit (an instruction); outlined while near it (status).
+                    Capsule().fill(ShuttlXColor.ctaWarning.opacity(over ? 1 : 0.18))
+                    Capsule().stroke(ShuttlXColor.ctaWarning, lineWidth: 1.5)
                 }
-                .frame(maxWidth: .infinity)
                 .padding(.top, WatchScale.pt(10))
                 .accessibilityLabel(over ? "Ease off, heart rate above your limit of \(limit)" : "Near your limit of \(limit)")
             Spacer(minLength: 0)
@@ -199,8 +203,7 @@ struct HeartLimitPage: View, WorkoutPage {
                                      clock: workoutManager.clock,
                                      baseSize: WatchScale.pt(16),
                                      availableWidth: (screenWidth - 16) * 0.55,
-                                     weight: .semibold,
-                                     color: paused ? ShuttlXColor.ctaWarning : ShuttlXColor.textSecondary)
+                                     color: paused ? ShuttlXColor.ctaWarning : ShuttlXColor.metricTime)
                     Spacer(minLength: 4)
                     Text("LIMIT \(limit)")
                         .font(.system(size: small, weight: .bold))
@@ -251,36 +254,40 @@ struct MorePage: View, WorkoutPage {
         let mode = workoutManager.workoutMode
         let split = mode == .freeRun ? workoutManager.splitCounter(for: distanceUnit).lastSplit : nil
         let rows = mode == .interval ? 5 : mode == .gymRecovery ? 3 : (split == nil ? 2 : 3)
-        // Five rows at 0.12h, four at 0.15h, two or three at 0.17h: the stack stays inside the page on 40mm.
-        let cap = h * (rows == 5 ? 0.12 : rows == 4 ? 0.15 : 0.17)
+        // V1.1: free run and gym rows carry a small label above the number (the label
+        // says the unit); interval rows keep their unit suffix (five rows, no room).
+        // Five rows at 0.12h, labelled three at 0.15h, labelled two at 0.17h: the stack
+        // stays inside the page on 40mm.
+        let labelled = mode != .interval
+        let cap = h * (rows == 5 ? 0.12 : rows == 3 ? 0.15 : 0.17)
         let hr = workoutManager.heartRate
         let hrText = hr > 0 ? "\(hr)" : "\u{2014}"
         let calText = workoutManager.calories > 0 ? "\(workoutManager.calories)" : "\u{2014}"
         let labelSize = max(10, h * 0.08)
-        func size(_ value: String, _ unit: String) -> CGFloat {
+        let word = heartZoneWord
+        let capsuleSize = WatchScale.text(13)
+        func size(_ value: String, _ unit: String, accessory: CGFloat = 0) -> CGFloat {
             fittedMetricSize(glyphs: max(3, value.count), unit: unit, unitSize: unitSize,
-                             accessoryWidth: 0, available: rowWidth, cap: cap)
+                             accessoryWidth: accessory, available: rowWidth, cap: cap)
         }
 
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(spacing: 0) {
             Spacer(minLength: 0)
             if mode == .interval {
-                unitNumber(compactDistanceValue, compactDistanceUnit, ShuttlXColor.textPrimary,
+                unitNumber(compactDistanceValue, compactDistanceUnit, ShuttlXColor.metricDistance,
                            size(compactDistanceValue, compactDistanceUnit), unitSize) { EmptyView() }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Distance \(accessibleDistance)")
                 Spacer(minLength: 0)
-            }
-            if mode == .interval {
                 if showsSpeed {
-                    unitNumber(speedValueText, speedUnit, ShuttlXColor.cycling,
+                    unitNumber(speedValueText, speedUnit, ShuttlXColor.metricSpeed,
                                size(speedValueText, speedUnit), unitSize) { EmptyView() }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(speedValueText == "\u{2014}" ? "Speed no data"
                                             : "Speed \(speedValueText) \(distanceUnit == .mi ? "miles" : "kilometers") per hour")
                 } else {
                     let paceUnit = distanceUnit.paceSuffix.uppercased()
-                    unitNumber(paceValueText, paceUnit, ShuttlXColor.running,
+                    unitNumber(paceValueText, paceUnit, ShuttlXColor.metricPace,
                                size(paceValueText, paceUnit), unitSize) { EmptyView() }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(accessiblePace)
@@ -288,19 +295,9 @@ struct MorePage: View, WorkoutPage {
                 Spacer(minLength: 0)
             }
             if let split {
-                let label = TrainingView.splitLabel(distanceUnit, split.number)
                 let value = TrainingView.splitClock(split.splitTime)
-                HStack(alignment: .firstTextBaseline, spacing: max(1, unitSize * 0.18)) {
-                    Text(label)
-                        .font(.system(size: unitSize, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundColor(ShuttlXColor.textSecondary)
-                        .fixedSize()
-                    Text(value)
-                        .font(.system(size: size(value, label), weight: .bold))
-                        .monospacedDigit()
-                        .foregroundColor(ShuttlXColor.textPrimary)
-                        .fixedSize()
+                labelledRow("LAST \(TrainingView.splitLabel(distanceUnit, split.number))") {
+                    unitNumber(value, "", ShuttlXColor.metricPace, size(value, ""), unitSize) { EmptyView() }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Last split, \(TrainingView.splitAccessible(distanceUnit, split))")
@@ -308,11 +305,13 @@ struct MorePage: View, WorkoutPage {
             }
             if mode != .freeRun {
                 // Total time: the Workout page of these modes shows the step or set clock.
-                ElapsedTimerText(referenceDate: workoutManager.timerReferenceDate,
-                                 clock: workoutManager.clock,
-                                 baseSize: cap,
-                                 availableWidth: rowWidth,
-                                 color: workoutManager.isPaused ? ShuttlXColor.ctaWarning : ShuttlXColor.textPrimary)
+                labelledRow(labelled ? "TIME" : nil) {
+                    ElapsedTimerText(referenceDate: workoutManager.timerReferenceDate,
+                                     clock: workoutManager.clock,
+                                     baseSize: cap,
+                                     availableWidth: rowWidth,
+                                     color: workoutManager.isPaused ? ShuttlXColor.ctaWarning : ShuttlXColor.metricTime)
+                }
                 Spacer(minLength: 0)
             }
             if isHighIntensityWarning {
@@ -320,21 +319,52 @@ struct MorePage: View, WorkoutPage {
             } else if workoutManager.noHeartRateDetected {
                 noHeartRateBanner(labelSize: labelSize)
             } else {
-                unitNumber(calText, "CAL", ShuttlXColor.calories, size(calText, "CAL"), unitSize) { EmptyView() }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(workoutManager.calories > 0 ? "\(workoutManager.calories) calories, estimate" : "Calories no data")
+                labelledRow(labelled ? "CALORIES" : nil) {
+                    let unit = labelled ? "" : "KCAL"
+                    unitNumber(calText, unit, ShuttlXColor.metricCalories, size(calText, unit), unitSize) { EmptyView() }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(workoutManager.calories > 0 ? "\(workoutManager.calories) calories, estimate" : "Calories no data")
             }
             Spacer(minLength: 0)
-            unitNumber(hrText, "BPM", ShuttlXColor.heartRate, size(hrText, "BPM"), unitSize) { EmptyView() }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(hr > 0 ? "Heart rate \(hr) beats per minute" : "Heart rate no data")
-                .accessibilityAddTraits(.updatesFrequently)
+            labelledRow(labelled ? "BPM" : nil) {
+                if labelled {
+                    unitNumber(hrText, "", ShuttlXColor.metricHeartRate, size(hrText, ""), unitSize) { EmptyView() }
+                } else {
+                    // Interval: the zone capsule rides the BPM row (V1.1).
+                    let capsule = word.map { StatusCapsule.width($0, size: capsuleSize) + 4 } ?? 0
+                    unitNumber(hrText, "BPM", ShuttlXColor.metricHeartRate, size(hrText, "BPM", accessory: capsule), unitSize) {
+                        if let word { zoneCapsule(word, size: capsuleSize).padding(.leading, 4) }
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(hr > 0 ? "Heart rate \(hr) beats per minute" + (word.map { ", effort \($0.lowercased())" } ?? "")
+                                : "Heart rate no data")
+            .accessibilityAddTraits(.updatesFrequently)
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 8)
+        // The first row stays under the clock line (the page starts at it).
+        .padding(.top, WatchScale.text(11) * 1.2 + 2)
         .padding(.bottom, max(10, h * 0.055))
         .frame(height: pageHeight)
+    }
+
+    /// Small bold label above a centred number (nil: the number alone).
+    @ViewBuilder
+    private func labelledRow<Content: View>(_ label: String?, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            if let label {
+                Text(label)
+                    .font(.system(size: WatchScale.text(10), weight: .bold))
+                    .tracking(0.6)
+                    .foregroundStyle(ShuttlXColor.textSecondary)
+                    .fixedSize()
+            }
+            content()
+        }
     }
 }
 
