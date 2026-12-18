@@ -194,6 +194,11 @@ struct HeartLimitPage: View, WorkoutPage {
                 }
                 .padding(.top, WatchScale.pt(10))
                 .accessibilityLabel(over ? "Ease off, heart rate above your limit of \(limit)" : "Near your limit of \(limit)")
+            if over {
+                AboveLimitCounter(size: small)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, WatchScale.pt(4))
+            }
             Spacer(minLength: 0)
             if gym {
                 GymSetButton()
@@ -220,6 +225,28 @@ struct HeartLimitPage: View, WorkoutPage {
     }
 }
 
+/// "above limit 0:42" (V1.2): continuous active time above the limit, from
+/// `aboveLimitSinceElapsed` (memory only; pauses freeze it, at or below the limit
+/// clears it). Only this line follows the 1 Hz clock.
+private struct AboveLimitCounter: View {
+    @Environment(WatchWorkoutManager.self) var workoutManager
+    let size: CGFloat
+
+    var body: some View {
+        if let since = workoutManager.aboveLimitSinceElapsed {
+            WorkoutClockReader(clock: workoutManager.clock) { elapsed in
+                let seconds = max(0, elapsed - since)
+                Text("above limit \(TrainingView.splitClock(seconds))")
+                    .font(.system(size: size, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(ShuttlXColor.ctaWarning)
+                    .fixedSize()
+                    .accessibilityLabel("Above your limit for \(FormattingUtils.formatTimeAccessible(seconds))")
+            }
+        }
+    }
+}
+
 extension WorkoutPage {
     /// Gym page banner: "Ease off" above the limit, else the no-HR banner, else nothing.
     @ViewBuilder
@@ -235,7 +262,8 @@ extension WorkoutPage {
 }
 
 /// More page (right of the Workout page) in every mode. Free run = last split,
-/// calories, BPM (pace / speed moved to the Workout page, Wave 4b: no duplicates);
+/// this part (activity word + time in the part), average pace, calories, BPM (V1.2;
+/// live pace / speed stay on the Workout page, Wave 4b);
 /// intervals = distance, pace (speed while cycling), time, calories, BPM (they left
 /// the interval page, R7); gym = time, calories, BPM. HR and the safety banner never leave the screen (watchos.md): while
 /// a banner shows it takes the calories row.
@@ -243,6 +271,7 @@ struct MorePage: View, WorkoutPage {
     @Environment(WatchWorkoutManager.self) var workoutManager
     let hrCalculator: HeartRateZoneCalculator
     let pageHeight: CGFloat?
+    var clockInset: CGFloat? = nil
 
     var body: some View {
         #if DEBUG
@@ -253,17 +282,33 @@ struct MorePage: View, WorkoutPage {
         let unitSize = max(11, h * 0.062)
         let mode = workoutManager.workoutMode
         let split = mode == .freeRun ? workoutManager.splitCounter(for: distanceUnit).lastSplit : nil
-        let rows = mode == .interval ? 5 : mode == .gymRecovery ? 3 : (split == nil ? 2 : 3)
+        let rows = mode == .interval ? 5 : mode == .gymRecovery ? 3 : (split == nil ? 4 : 5)
         // V1.1: free run and gym rows carry a small label above the number (the label
         // says the unit); interval rows keep their unit suffix (five rows, no room).
-        // Five rows at 0.12h, labelled three at 0.15h, labelled two at 0.17h: the stack
-        // stays inside the page on 40mm.
+        // Width cap: five rows 0.12h, four 0.15h, three 0.15h. V1.2: also solved for
+        // height (labels, the banner and the paddings come off the page first), so
+        // five labelled free-run rows plus a banner stay inside the page on 40mm.
         let labelled = mode != .interval
-        let cap = h * (rows == 5 ? 0.12 : rows == 3 ? 0.15 : 0.17)
         let hr = workoutManager.heartRate
         let hrText = hr > 0 ? "\(hr)" : "\u{2014}"
         let calText = workoutManager.calories > 0 ? "\(workoutManager.calories)" : "\u{2014}"
         let labelSize = max(10, h * 0.08)
+        // Rows start under the clock line: on 46mm the clock sits lower than one label
+        // line, and a centred label ran into it (V1.2 snapshots).
+        let topPad = max(WatchScale.text(11) * 1.2 + 2, clockInset ?? 0)
+        let bottomPad = max(10, h * 0.055)
+        // The banners' own solved sizes (`bannerSize`) and paddings.
+        let bannerHeight: CGFloat = isHighIntensityWarning
+            ? bannerSize(TrainingView.easeOffText, labelSize: labelSize) * 1.2 + 6
+            : workoutManager.noHeartRateDetected
+            ? 2 * min(bannerSize("No heart rate", labelSize: labelSize),
+                      bannerSize("Check wrist & Health", labelSize: labelSize)) * 1.2 + 4
+            : 0
+        let numberRows = CGFloat(rows - (bannerHeight > 0 ? 1 : 0))
+        let labelLine = labelled ? WatchScale.text(10) * 1.2 : 0
+        let heightCap = ((pageHeight ?? h) - topPad - bottomPad - bannerHeight - numberRows * labelLine)
+            / (numberRows * 1.2)
+        let cap = min(h * (rows == 5 ? 0.12 : 0.15), heightCap.rounded(.down))
         let word = heartZoneWord
         let capsuleSize = WatchScale.text(13)
         func size(_ value: String, _ unit: String, accessory: CGFloat = 0) -> CGFloat {
@@ -301,6 +346,12 @@ struct MorePage: View, WorkoutPage {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Last split, \(TrainingView.splitAccessible(distanceUnit, split))")
+                Spacer(minLength: 0)
+            }
+            if mode == .freeRun {
+                partRow(cap: cap, unitSize: unitSize, rowWidth: rowWidth)
+                Spacer(minLength: 0)
+                averagePaceRow(cap: cap, unitSize: unitSize, rowWidth: rowWidth)
                 Spacer(minLength: 0)
             }
             if mode != .freeRun {
@@ -347,9 +398,66 @@ struct MorePage: View, WorkoutPage {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 8)
         // The first row stays under the clock line (the page starts at it).
-        .padding(.top, WatchScale.text(11) * 1.2 + 2)
-        .padding(.bottom, max(10, h * 0.055))
+        .padding(.top, topPad)
+        .padding(.bottom, bottomPad)
         .frame(height: pageHeight)
+    }
+
+    /// V1.2 "THIS PART": the open part's activity word in its colour + the time in
+    /// it (yellow). Only this row follows the 1 Hz clock. The part reopens on resume,
+    /// so paused time is never in it; while paused it holds at the pause.
+    private func partRow(cap: CGFloat, unitSize: CGFloat, rowWidth: CGFloat) -> some View {
+        let activity = workoutManager.currentActivity
+        let word = activity.watchTag
+        let color = activity == .unknown ? ShuttlXColor.textSecondary : activity.themeColor
+        let start = workoutManager.currentSegmentStartTime
+        let pausedAt = workoutManager.isPaused ? workoutManager.pauseStartDate : nil
+        return labelledRow("THIS PART") {
+            WorkoutClockReader(clock: workoutManager.clock) { _ in
+                let seconds = start.map { max(0, (pausedAt ?? Date()).timeIntervalSince($0)) } ?? 0
+                let clock = TrainingView.splitClock(seconds)
+                // Capital letters run about 0.72em (watchos.md), digits 0.62em.
+                let wordGlyphs = Int((CGFloat(word.count + 1) * 0.72 / 0.62).rounded(.up))
+                let size = fittedMetricSize(glyphs: wordGlyphs + clock.count, unit: "", unitSize: unitSize,
+                                            accessoryWidth: 0, available: rowWidth, cap: cap)
+                HStack(alignment: .firstTextBaseline, spacing: size * 0.25) {
+                    Text(word)
+                        .font(.system(size: size, weight: .heavy))
+                        .foregroundStyle(color)
+                        .fixedSize()
+                    Text(clock)
+                        .font(.system(size: size, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(ShuttlXColor.metricTime)
+                        .fixedSize()
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("This part, \(activity == .unknown ? "run or walk" : activity.displayName.lowercased()), \(FormattingUtils.formatTimeAccessible(seconds))")
+            }
+        }
+    }
+
+    /// V1.2 "AVG PACE": total distance over active time, in the synced unit. "—" until
+    /// the live pace's first guards pass (20 s in, 0.05 km).
+    private func averagePaceRow(cap: CGFloat, unitSize: CGFloat, rowWidth: CGFloat) -> some View {
+        let km = workoutManager.totalDistance
+        let unit = distanceUnit
+        let suffix = unit.paceSuffix.uppercased()
+        return labelledRow("AVG PACE") {
+            WorkoutClockReader(clock: workoutManager.clock) { elapsed in
+                let pace: TimeInterval? = elapsed >= 20 && km >= 0.05 ? elapsed / km : nil
+                let value = pace.map { FormattingUtils.formatPace($0, unit: unit) } ?? "\u{2014}"
+                unitNumber(value, suffix, ShuttlXColor.metricPace,
+                           fittedMetricSize(glyphs: max(4, value.count), unit: suffix, unitSize: unitSize,
+                                            accessoryWidth: 0, available: rowWidth, cap: cap),
+                           unitSize) { EmptyView() }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(pace.map { p -> String in
+                        let per = Int(p * unit.km)
+                        return "Average pace \(per / 60) minutes \(per % 60) seconds per \(unit == .mi ? "mile" : "kilometer")"
+                    } ?? "Average pace no data")
+            }
+        }
     }
 
     /// Small bold label above a centred number (nil: the number alone).

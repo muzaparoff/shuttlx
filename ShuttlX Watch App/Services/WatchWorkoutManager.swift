@@ -157,6 +157,14 @@ class WatchWorkoutManager: NSObject {
     private var maxHeartRateValue: Double = 0
     /// Peak while paused — kept out of `maxHeartRateValue` (active time only).
     private var pausedPeakHeartRateValue: Double = 0
+    /// Active-time HR readings of the running workout, for the summary's "Under your
+    /// limit N% of the time" (V1.2). Memory only: never written to disk, synced or
+    /// sent to Health; cleared at start and stop.
+    @ObservationIgnored private var activeHeartRateSamples: [Double] = []
+    /// Active time (`elapsedTime`) when HR last went above the resolved limit; nil at
+    /// or below it. The heart-limit page counts "above limit m:ss" from it, so paused
+    /// time never counts (V1.2). Written only on a change.
+    private(set) var aboveLimitSinceElapsed: TimeInterval?
     private var totalCaloriesAccumulated: Double = 0
     // Cadence accumulators — paused samples and zero-cadence ticks excluded
     private var cadenceSampleSum: Double = 0
@@ -490,6 +498,8 @@ class WatchWorkoutManager: NSObject {
         heartRateSampleCount = 0
         maxHeartRateValue = 0
         pausedPeakHeartRateValue = 0
+        activeHeartRateSamples = []
+        aboveLimitSinceElapsed = nil
         pauseSpans = []
         hasReceivedHRSample = false
         noHeartRateDetected = false
@@ -801,6 +811,8 @@ class WatchWorkoutManager: NSObject {
         heartRateSampleCount = 0
         maxHeartRateValue = 0
         pausedPeakHeartRateValue = 0
+        activeHeartRateSamples = []
+        aboveLimitSinceElapsed = nil
         pauseSpans = []
         cadenceSampleSum = 0
         cadenceSampleCount = 0
@@ -2024,9 +2036,11 @@ class WatchWorkoutManager: NSObject {
                 self.heartRateSampleCount += 1
                 self.metricsLedger.recordHeartRate(bpm: sample.bpm, at: sample.date)
                 self.maxHeartRateValue = max(self.maxHeartRateValue, sample.bpm)
+                self.activeHeartRateSamples.append(sample.bpm)
             }
             if let latestBPM = bpmValues.last {
                 self.heartRate = Int(latestBPM.rounded())
+                self.updateAboveLimit()
             }
         }
     }
@@ -2352,6 +2366,8 @@ class WatchWorkoutManager: NSObject {
         heartRateSampleCount = 0
         maxHeartRateValue = 0
         pausedPeakHeartRateValue = 0
+        activeHeartRateSamples = []
+        aboveLimitSinceElapsed = nil
         heartRateAnchor = nil
         hasReceivedHRSample = false
         noHeartRateDetected = false
@@ -2456,6 +2472,24 @@ class WatchWorkoutManager: NSObject {
     #endif
 
 
+    /// The limit the heart-limit page and alerts use: the synced limit, else the
+    /// estimate from the Health age (same as `WorkoutPage.resolvedHeartLimit`).
+    private var resolvedHeartLimit: Int? {
+        (sharedDataManager ?? WatchSyncCoordinator.shared).heartSafety
+            .effectiveUpperLimit(age: HeartRateZoneCalculator.fromSharedDefaults().age)
+    }
+
+    /// Starts the "above limit" count at the current active time when HR goes over
+    /// the limit, clears it at or below. Per HR sample.
+    private func updateAboveLimit() {
+        let over = heartRate > 0 && resolvedHeartLimit.map { heartRate > $0 } == true
+        if over, aboveLimitSinceElapsed == nil {
+            aboveLimitSinceElapsed = elapsedTime
+        } else if !over, aboveLimitSinceElapsed != nil {
+            aboveLimitSinceElapsed = nil
+        }
+    }
+
     /// Snapshot current metrics into a WorkoutSummary BEFORE calling stopWorkout().
     /// stopWorkout() zeros all published state, so the summary must be captured first.
     /// Used by both the user-initiated "Save & Finish" path and the interval engine
@@ -2480,7 +2514,10 @@ class WatchWorkoutManager: NSObject {
             averageHRR1: avgHRR1,
             bodyMassUnavailable: bodyMassUnavailable,
             sessionID: currentSessionID,
-            segments: finalizedSegments()
+            segments: finalizedSegments(),
+            restChecks: workoutMode == .gymRecovery ? captures.filter { $0.hrr1 != nil }.count : nil,
+            percentUnderLimit: resolvedHeartLimit.flatMap { LimitVerdict.percentUnder(activeHeartRateSamples, limit: $0) },
+            peakHeartRate: maxHeartRateValue > 0 ? Int(maxHeartRateValue.rounded()) : nil
         )
     }
 
@@ -2715,7 +2752,10 @@ class WatchWorkoutManager: NSObject {
     /// Snapshot/QA only: the post-workout summary with a 3-part ribbon.
     func applySummaryPreview(healthSaveFailed: Bool = false, gym: Bool = false) {
         let start = Date().addingTimeInterval(-4212)
-        let parts: [(DetectedActivity, TimeInterval)] = [(.walking, 720), (.running, 2880), (.walking, 612)]
+        // SHUTTLX_SNAPSHOT_PARTS=mixed: no activity over 60 % (the longest story phrase).
+        let parts: [(DetectedActivity, TimeInterval)] = ProcessInfo.processInfo.environment["SHUTTLX_SNAPSHOT_PARTS"] == "mixed"
+            ? [(.walking, 1800), (.running, 1600), (.cycling, 812)]
+            : [(.walking, 720), (.running, 2880), (.walking, 612)]
         var t = start
         let segs = parts.map { part -> ActivitySegment in
             var s = ActivitySegment(activityType: part.0, startDate: t)
@@ -2729,12 +2769,18 @@ class WatchWorkoutManager: NSObject {
                                         steps: 11_204, avgPace: 430,
                                         splitUnit: WatchSyncCoordinator.shared.distanceUnit,
                                         splits: Self.previewSplits(unit: WatchSyncCoordinator.shared.distanceUnit, km: 9.8, seconds: 4212),
-                                        sessionID: UUID(), segments: segs)
+                                        sessionID: UUID(), segments: segs,
+                                        percentUnderLimit: 94, peakHeartRate: 161)
         if gym {
             pendingSummary = WorkoutSummary(duration: 1830, distance: 0, avgHeartRate: 112, calories: 214,
                                             steps: 0, avgPace: nil, completedSets: 6, averageHRR1: 24,
-                                            sessionID: UUID())
+                                            sessionID: UUID(), restChecks: 5, peakHeartRate: 148)
         }
+    }
+
+    /// Snapshot/QA only: HR has been above the limit for `seconds` of active time.
+    func applyPreviewAboveLimit(seconds: TimeInterval) {
+        aboveLimitSinceElapsed = elapsedTime - seconds
     }
 
     /// Snapshot/QA only: splits from an even-ish run over `km` in `seconds`.

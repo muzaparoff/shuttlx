@@ -1222,11 +1222,17 @@ class WatchSyncCoordinator: NSObject, WCSessionDelegate {
     /// from the sessions stored on this watch plus any still waiting to sync.
     /// The read runs off the main thread.
     func thisWeekMinutes() async -> Int {
-        let stored = await loadAllLocalSessions()
-        let ids = Set(stored.map(\.id))
         var calendar = Calendar.current
         calendar.firstWeekday = 2
-        return WeekMinutes.total(of: stored + pendingSessions.filter { !ids.contains($0.id) }, calendar: calendar)
+        return WeekMinutes.total(of: await localSessions(), calendar: calendar)
+    }
+
+    /// Sessions stored on this watch plus any still waiting to sync (Home ring, Mixed
+    /// "Last"). sessions.json is read off the main thread.
+    func localSessions() async -> [TrainingSession] {
+        let stored = await loadAllLocalSessions()
+        let ids = Set(stored.map(\.id))
+        return stored + pendingSessions.filter { !ids.contains($0.id) }
     }
 
     /// Synchronous, nonisolated read of sessions.json. MUST be called off the main

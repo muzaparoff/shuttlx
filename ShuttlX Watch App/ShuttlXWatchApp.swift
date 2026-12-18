@@ -82,6 +82,12 @@ struct ShuttlXWatchApp: App {
                         .environment(ThemeManager.shared)
                         .environment(sharedDataManager)
                         .environment(workoutManager)
+                        .task {
+                            // V1.2 Home limit line.
+                            if let limit = env["SHUTTLX_SNAPSHOT_LIMIT"].flatMap(Int.init) {
+                                sharedDataManager.applyPreviewHeartSafety(HeartSafetySettings(upperLimit: limit))
+                            }
+                        }
                 } else if screen == "summary" || screen == "effort" {
                     // In a NavigationStack like the app (ContentView): the "Summary" title bar.
                     NavigationStack {
@@ -124,6 +130,10 @@ struct ShuttlXWatchApp: App {
                             workoutManager.applyGymPreviewSnapshot(state: gym, elapsed: freeRunElapsed)
                         }
                         if let hrOverride { workoutManager.heartRate = hrOverride }
+                        // SHUTTLX_SNAPSHOT_ABOVE=<sec>: heart-limit page "above limit m:ss".
+                        if let above = env["SHUTTLX_SNAPSHOT_ABOVE"].flatMap(Double.init) {
+                            workoutManager.applyPreviewAboveLimit(seconds: above)
+                        }
                         if let paceOverride {
                             workoutManager.currentPace = paceOverride == "none"
                                 ? nil
@@ -187,10 +197,30 @@ struct ShuttlXWatchApp: App {
                     // workout at launch (gym recovery otherwise starts only from the iPhone);
                     // SHUTTLX_DEBUG_STOP_AFTER=<sec> ends it (Discard path, nothing saved).
                     let env = ProcessInfo.processInfo.environment
+                    // SHUTTLX_DEBUG_LIMIT=<bpm> fakes a synced heart limit; interval starts the
+                    // first program in the list.
+                    if let limit = env["SHUTTLX_DEBUG_LIMIT"].flatMap(Int.init) {
+                        sharedDataManager.applyPreviewHeartSafety(HeartSafetySettings(upperLimit: limit))
+                    }
                     switch env["SHUTTLX_DEBUG_START"] {
                     case "freeRun": workoutManager.startWorkout()
                     case "gymRecovery": workoutManager.startGymRecoveryWorkout()
+                    case "interval":
+                        Task {
+                            try? await Task.sleep(for: .seconds(2))   // templates load async
+                            if let template = sharedDataManager.workoutTemplates.first {
+                                workoutManager.startIntervalWorkout(template: template)
+                            }
+                        }
                     default: break
+                    }
+                    // SHUTTLX_DEBUG_FINISH_AFTER=<sec>: End & Save (the summary shows, the
+                    // session is stored like a real one).
+                    if let secs = env["SHUTTLX_DEBUG_FINISH_AFTER"].flatMap(Double.init) {
+                        Task {
+                            try? await Task.sleep(for: .seconds(secs))
+                            workoutManager.finishAndSave()
+                        }
                     }
                     // SHUTTLX_DEBUG_GYM_REST=1: Start Station at 3 s, End Station at 6 s (gym rest state).
                     if env["SHUTTLX_DEBUG_GYM_REST"] == "1" {

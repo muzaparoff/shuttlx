@@ -23,6 +23,9 @@ struct TrainingView: View, WorkoutPage {
     /// running page pins itself to it; a stack shorter than the TabView floated to
     /// the centre (no HR: no zone word or bar).
     @State var pageHeight: CGFloat?
+    /// From the top of a pinned page to the TabView top (the line under the clock):
+    /// `screenHeight - TabView maxY`. The More page starts its rows there (V1.2).
+    @State var clockInset: CGFloat?
 
     var body: some View {
         // Summary is now shown by ContentView when workoutManager.pendingSummary != nil,
@@ -56,7 +59,7 @@ struct TrainingView: View, WorkoutPage {
                 page(WorkoutMainPage(hrCalculator: hrCalculator, pageHeight: pageHeight,
                                      heartLimitModeOn: heartLimitModeOn))
                     .tag(1)
-                page(MorePage(hrCalculator: hrCalculator, pageHeight: pageHeight))
+                page(MorePage(hrCalculator: hrCalculator, pageHeight: pageHeight, clockInset: clockInset))
                     .tag(2)
             }
             .tabViewStyle(PageTabViewStyle())
@@ -66,6 +69,9 @@ struct TrainingView: View, WorkoutPage {
             // where the page-dot inset is measured from.
             .onGeometryChange(for: CGFloat.self, of: { 2 * (WatchScale.height - $0.frame(in: .global).midY) }) {
                 pageHeight = $0
+            }
+            .onGeometryChange(for: CGFloat.self, of: { WatchScale.height - $0.frame(in: .global).maxY }) {
+                clockInset = $0
             }
             // VoiceOver must not reach the workout behind a prompt card.
             .accessibilityHidden(overlayShowing)

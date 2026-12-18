@@ -20,7 +20,9 @@ public enum WorkoutStory {
     /// Appended once the heart-rate readings are loaded and a limit is in force.
     public static func verdict(percentUnder: Int) -> String { "Under your limit \(percentUnder)% of the time." }
 
-    static func activityPhrase(_ segments: [ActivitySegment]) -> String? {
+    /// The activity part alone ("mostly walking (24 min)"); nil without a moving part.
+    /// The watch summary shows it under the ring (its time and distance sit above).
+    public static func activityPhrase(_ segments: [ActivitySegment]) -> String? {
         var totals: [DetectedActivity: TimeInterval] = [:]
         for s in segments where s.endDate != nil && s.duration > 0 {
             let key: DetectedActivity = s.activityType == .unknown ? .stationary : s.activityType

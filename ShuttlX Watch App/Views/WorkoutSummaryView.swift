@@ -25,6 +25,13 @@ struct WorkoutSummary {
     var sessionID: UUID? = nil
     /// Finalized parts, for the summary ribbon.
     var segments: [ActivitySegment] = []
+    /// Gym: sets with a 1-minute rest check (story line "6 sets, rest checks on 5.").
+    var restChecks: Int? = nil
+    /// `LimitVerdict` over this workout's active HR readings (memory only, V1.2).
+    /// nil: no limit in force or no readings.
+    var percentUnderLimit: Int? = nil
+    /// The session's `maxHeartRate` (active time only).
+    var peakHeartRate: Int? = nil
 }
 
 // MARK: - Post-Workout Summary Screen (timeline mockup watch screens 7 + 8)
@@ -87,20 +94,20 @@ struct WorkoutSummaryView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.top, WatchScale.pt(2))
-                // Saved only after HealthKit confirmed finishWorkout(). The failure
-                // line replaces the old TrainingView alert, which was set after this
-                // screen had already replaced the workout and so never appeared.
-                if workoutManager.healthKitSaved {
-                    Text("Saved to Health \u{2713}")
-                        .font(.system(size: WatchScale.text(11)))
-                        .foregroundStyle(ShuttlXColor.textSecondary)
-                        .padding(.top, WatchScale.pt(4))
-                } else if workoutManager.healthKitSaveError != nil {
+                // One line slot under the ring (V1.2; 40mm has room for one before Done):
+                // "Not saved to Health" when the save failed (the failure line replaces
+                // the old TrainingView alert, which never appeared), else the story
+                // ("Mostly running (48 min)", gym "6 sets, rest checks on 5"). The story
+                // then and "Saved to Health ✓" go below the fold.
+                if workoutManager.healthKitSaveError != nil {
                     Text("Not saved to Health")
                         .font(.system(size: WatchScale.text(11), weight: .semibold))
                         .foregroundStyle(ShuttlXColor.ctaWarning)
                         .padding(.top, WatchScale.pt(4))
                         .accessibilityLabel("Not saved to Health. The workout is kept in ShuttlX.")
+                } else if let story = storyText, storyFitsOneLine {
+                    storyLine(story)
+                        .padding(.top, WatchScale.pt(4))
                 }
                 Button("Done") {
                     #if os(watchOS)
@@ -120,10 +127,14 @@ struct WorkoutSummaryView: View {
         }
         .scrollIndicators(.hidden)
         .navigationTitle("Summary")
+        // V1.2: the title on the clock line (not the large title under it), so the
+        // story line fits and Done stays above the fold on 40mm.
+        .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .fontDesign(.rounded)
         #if DEBUG
-        .defaultScrollAnchor(ProcessInfo.processInfo.environment["SHUTTLX_SNAPSHOT_SCROLL"] == "bottom" ? .bottom : nil)
+        .defaultScrollAnchor(ProcessInfo.processInfo.environment["SHUTTLX_SNAPSHOT_SCROLL"] == "bottom" ? .bottom
+                             : ProcessInfo.processInfo.environment["SHUTTLX_SNAPSHOT_SCROLL"] == "center" ? .center : nil)
         #endif
         // One haptic for the Health outcome, when it is known: success when saved,
         // failure for "Not saved to Health" (it used to play success either way).
@@ -194,6 +205,37 @@ struct WorkoutSummaryView: View {
         }.joined(separator: ", ")
     }
 
+    /// The iPhone story's activity part (`WorkoutStory.activityPhrase`, the time and
+    /// distance are right above) or, for gym, "6 sets, rest checks on 5". nil: no line.
+    private var storyText: String? {
+        if let sets = summary.completedSets {
+            guard sets > 0 else { return nil }
+            let checks = summary.restChecks ?? 0
+            return "\(sets) set\(sets == 1 ? "" : "s")" + (checks > 0 ? ", rest checks on \(checks)" : "")
+        }
+        guard let phrase = WorkoutStory.activityPhrase(summary.segments) else { return nil }
+        return phrase.prefix(1).uppercased() + phrase.dropFirst()
+    }
+
+    /// The slot under the ring holds ONE line: two lines push Done below the fold on
+    /// 40mm (measured: 5 pt). A longer story ("walking 30 min and running 27 min")
+    /// opens the rows below the fold instead. SF Compact regular runs 0.49 to 0.53em
+    /// per character for these phrases (measured), so 0.53 is the bound.
+    private var storyFitsOneLine: Bool {
+        guard let story = storyText else { return false }
+        return CGFloat(story.count) * 0.53 * WatchScale.text(11) <= WatchScale.width - 16
+    }
+
+    /// At most two lines at the 10 pt floor, never scaled.
+    private func storyLine(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: WatchScale.text(11)))
+            .foregroundStyle(ShuttlXColor.textSecondary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// nil until HealthKit answers; true saved, false failed.
     private var healthOutcome: Bool? {
         workoutManager.healthKitSaved ? true : workoutManager.healthKitSaveError != nil ? false : nil
@@ -216,6 +258,28 @@ struct WorkoutSummaryView: View {
     @ViewBuilder
     private var extraRows: some View {
         VStack(spacing: ShuttlXSpacing.md) {
+            if let story = storyText, workoutManager.healthKitSaveError != nil || !storyFitsOneLine {
+                storyLine(story)
+            }
+            // Saved only after HealthKit confirmed finishWorkout().
+            if workoutManager.healthKitSaved {
+                Text("Saved to Health \u{2713}")
+                    .font(.system(size: WatchScale.text(11)))
+                    .foregroundStyle(ShuttlXColor.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // V1.2: same words as the iPhone session detail (LimitVerdict, describe only).
+            if let percent = summary.percentUnderLimit {
+                Text(WorkoutStory.verdict(percentUnder: percent))
+                    .font(ShuttlXFont.cardCaption)
+                    .foregroundStyle(ShuttlXColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let peak = summary.peakHeartRate {
+                summaryRow(icon: "heart.fill", color: ShuttlXColor.heartRate,
+                           label: "Peak", value: "\(peak) BPM")
+            }
             if summary.calories > 0 {
                 summaryRow(icon: "flame.fill", color: ShuttlXColor.calories,
                            label: "Calories", value: "\(summary.calories) kcal")

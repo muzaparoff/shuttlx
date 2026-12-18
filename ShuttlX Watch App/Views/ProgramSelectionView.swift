@@ -12,6 +12,8 @@ struct StartTrainingView: View {
 
     /// This week's active minutes (D1 ring); nil until the first read.
     @State private var weekMinutes: Int?
+    /// Health age for the estimated limit (read in `.task`).
+    @State private var age: Int?
 
     private let logger = Logger(subsystem: "com.shuttlx.ShuttlX.watchkitapp", category: "StartTrainingView")
 
@@ -91,6 +93,19 @@ struct StartTrainingView: View {
                 .padding(.top, WatchScale.pt(8))
                 .accessibilityHidden(true)
 
+            // V1.2: today's limit, the same one the workout uses (synced, else the
+            // estimate from the Health age). None in effort-only mode or without both.
+            if let limit = sharedDataManager.heartSafety.effectiveUpperLimit(age: age) {
+                Text("LIMIT \(Text("\(limit)").foregroundStyle(ShuttlXColor.metricHeartRate)) \u{00B7} today")
+                    .font(.system(size: WatchScale.text(10), weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(ShuttlXColor.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.top, 2)
+                    .accessibilityLabel("Heart limit today, \(limit) beats per minute")
+            }
+
             Spacer(minLength: 4)
 
             NavigationLink {
@@ -119,7 +134,10 @@ struct StartTrainingView: View {
         .background(Color.black.ignoresSafeArea())
         .fontDesign(.rounded)
         // Home reappears after every workout (summary Done), so this also refreshes then.
-        .task { weekMinutes = await loadWeekMinutes() }
+        .task {
+            age = HeartRateZoneCalculator.fromSharedDefaults().age
+            weekMinutes = await loadWeekMinutes()
+        }
     }
 
     private func loadWeekMinutes() async -> Int {
@@ -135,7 +153,10 @@ struct StartTrainingView: View {
 struct ProgramsListView: View {
     @Environment(WatchWorkoutManager.self) var workoutManager
     @Environment(WatchSyncCoordinator.self) var sharedDataManager
-    @State private var lastSession: TrainingSession?
+    /// V1.2 "Last": newest start per template id, and of gym recovery, from this
+    /// watch's sessions (stored + unsynced).
+    @State private var lastByTemplate: [UUID: Date] = [:]
+    @State private var lastGym: Date?
     #if DEBUG
     @State private var showingDebugView = false
     #endif
@@ -175,13 +196,7 @@ struct ProgramsListView: View {
                                 Text(template.name)
                                     .font(ShuttlXFont.watchTemplateTitle)
                                     .foregroundStyle(ShuttlXColor.textPrimary)
-                                Text(Self.rowSubtitle(template))
-                                    .font(ShuttlXFont.cardCaption)
-                                    .foregroundStyle(ShuttlXColor.textSecondary)
-                                    .lineLimit(1)
-                                if let last = lastSession, last.templateID == template.id {
-                                    lastSubtitle(last)
-                                }
+                                subtitle(Self.rowSubtitle(template), last: lastByTemplate[template.id])
                             }
                             Spacer()
                         }
@@ -191,7 +206,7 @@ struct ProgramsListView: View {
                         .overlay(alignment: .leading) { rowBar(Self.barColor(template)) }
                     }
                     .buttonStyle(WatchGlassRowButtonStyle())
-                    .accessibilityLabel("\(template.name), \(template.summaryText)")
+                    .accessibilityLabel("\(template.name), \(template.summaryText)" + Self.lastSpoken(lastByTemplate[template.id]))
                     .accessibilityHint("Start this interval workout")
                 }
 
@@ -210,7 +225,11 @@ struct ProgramsListView: View {
         }
         .navigationTitle("Mixed")
         .fontDesign(.rounded)
-        .onAppear { loadLastSession() }
+        #if DEBUG
+        .defaultScrollAnchor(ProcessInfo.processInfo.environment["SHUTTLX_SNAPSHOT_SCROLL"] == "bottom" ? .bottom
+                             : ProcessInfo.processInfo.environment["SHUTTLX_SNAPSHOT_SCROLL"] == "center" ? .center : nil)
+        #endif
+        .task { await loadLast() }
     }
 
     /// Starts gym recovery on the watch alone (no phone needed), like the template rows.
@@ -247,10 +266,7 @@ struct ProgramsListView: View {
                         .fixedSize()
                 }
                 // V1.1 (I5): one line on 40mm.
-                Text("Sets + rest checks")
-                    .font(ShuttlXFont.cardCaption)
-                    .foregroundStyle(ShuttlXColor.textSecondary)
-                    .lineLimit(1)
+                subtitle("Sets + rest checks", last: lastGym)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, ShuttlXSpacing.lg)
@@ -258,7 +274,7 @@ struct ProgramsListView: View {
             .overlay(alignment: .leading) { rowBar(ShuttlXColor.metricHeartRate) }
         }
         .buttonStyle(WatchGlassRowButtonStyle())
-        .accessibilityLabel("Heart Recovery, sets with rest checks")
+        .accessibilityLabel("Heart Recovery, sets with rest checks" + Self.lastSpoken(lastGym))
         .accessibilityHint("Starts a gym session. You start and end each set yourself.")
     }
 
@@ -285,39 +301,64 @@ struct ProgramsListView: View {
             ?? ShuttlXColor.ctaPrimary
     }
 
-    private func lastSubtitle(_ session: TrainingSession) -> some View {
-        let minutes = Int(session.duration / 60)
-        return Text("Last: \(minutes)m \(relativeDate(session.startDate))")
-            .font(ShuttlXFont.cardCaption)
-            .monospacedDigit()
-            .foregroundStyle(ShuttlXColor.textSecondary)
-            .lineLimit(1)
-            .accessibilityLabel("Last workout \(minutes) minutes, \(relativeDate(session.startDate))")
-    }
-
-    private func relativeDate(_ date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE"
-        return formatter.string(from: date)
-    }
-
-    private func loadLastSession() {
-        guard let url = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.shuttlx.shared"
-        )?.appendingPathComponent("sessions.json"),
-        FileManager.default.fileExists(atPath: url.path) else { return }
-
-        // Task.detached escapes @MainActor — decoding full session history must
-        // not run on the main thread.
-        Task.detached(priority: .utility) {
-            guard let data = try? Data(contentsOf: url),
-                  let sessions = try? JSONDecoder().decode([TrainingSession].self, from: data) else { return }
-            let last = sessions.max(by: { $0.startDate < $1.startDate })
-            await MainActor.run { lastSession = last }
+    /// Row subtitle, plus "Last: 2 days ago" on the same line when it fits, else on
+    /// a second line (never scaled). No "Last" for a program never done.
+    @ViewBuilder
+    private func subtitle(_ text: String, last: Date?) -> some View {
+        Group {
+            if let last {
+                // No-break spaces inside the date words: a narrow row (40mm, large
+                // text) wraps after "Last:", never inside "2 days ago" or with "…".
+                let lastText = "Last: " + Self.lastWord(last).replacingOccurrences(of: " ", with: "\u{00A0}")
+                ViewThatFits(in: .horizontal) {
+                    Text("\(text) \u{00B7} \(lastText)").lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(text).lineLimit(1)
+                        Text(lastText)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else {
+                Text(text).lineLimit(1)
+            }
         }
+        .font(ShuttlXFont.cardCaption)
+        .monospacedDigit()
+        .foregroundStyle(ShuttlXColor.textSecondary)
+    }
+
+    /// "today", "yesterday", "3 days ago", then the date ("12 Dec" in the user's
+    /// format). `spoken`: the month in full for VoiceOver.
+    static func lastWord(_ date: Date, now: Date = Date(), calendar: Calendar = .current, spoken: Bool = false) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                           to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ..<1: return "today"
+        case 1: return "yesterday"
+        case 2...6: return "\(days) days ago"
+        default: return date.formatted(.dateTime.day().month(spoken ? .wide : .abbreviated))
+        }
+    }
+
+    static func lastSpoken(_ date: Date?) -> String {
+        date.map { ", last done \(lastWord($0, spoken: true))" } ?? ""
+    }
+
+    /// Off the main thread (the coordinator reads sessions.json on a detached task).
+    private func loadLast() async {
+        var byTemplate: [UUID: Date] = [:]
+        var gym: Date?
+        for session in await sharedDataManager.localSessions() {
+            let start = session.startDate
+            if session.sessionMode == .gymRecovery {
+                gym = max(gym ?? start, start)
+            } else if let id = session.templateID {
+                byTemplate[id] = max(byTemplate[id] ?? start, start)
+            }
+        }
+        lastByTemplate = byTemplate
+        lastGym = gym
     }
 }
 
