@@ -16,9 +16,7 @@ struct ControlsPage: View, WorkoutPage {
         // V1.1 (I10): two circles as wide as the row allows, capped by the height left
         // under the header with room for the safety banner (40mm about 69 pt).
         let d = max(56, min((screenWidth - 12) / 2, (screenHeight * 0.35).rounded(.down)))
-        let hr = workoutManager.heartRate
         let headerSize = WatchScale.pt(16)
-        let labelSize = max(10, screenHeight * 0.08)
         return VStack(spacing: 0) {
             // Time + BPM: HR never leaves the screen (audit W1 / 1E).
             HStack(alignment: .firstTextBaseline) {
@@ -28,20 +26,7 @@ struct ControlsPage: View, WorkoutPage {
                                  availableWidth: (screenWidth - 16) * 0.55,
                                  color: workoutManager.isPaused ? ShuttlXColor.ctaWarning : ShuttlXColor.metricTime)
                 Spacer(minLength: 4)
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(hr > 0 ? "\(hr)" : "\u{2014}")
-                        .font(.system(size: headerSize, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(ShuttlXColor.metricHeartRate)
-                        .fixedSize()
-                    Text("BPM")
-                        .font(.system(size: WatchScale.text(10), weight: .bold))
-                        .foregroundStyle(ShuttlXColor.metricHeartRate.opacity(0.7))
-                        .fixedSize()
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(hr > 0 ? "Heart rate \(hr) beats per minute" : "Heart rate no data")
-                .accessibilityAddTraits(.updatesFrequently)
+                ControlsHeartRate(size: headerSize)
             }
             .padding(.horizontal, 8)
             .padding(.bottom, WatchScale.pt(10))
@@ -76,14 +61,10 @@ struct ControlsPage: View, WorkoutPage {
                 .accessibilityHint("Asks to save and end, or keep going")
             }
 
-            if isHighIntensityWarning {
-                highIntensityWarningView(labelSize: labelSize)
-                    .padding(.horizontal, 8)
-                    .padding(.top, WatchScale.pt(10))
-            } else if workoutManager.noHeartRateDetected {
-                noHeartRateBanner(labelSize: labelSize)
-                    .padding(.top, WatchScale.pt(10))
-            }
+            // The banner, else the zone word. Its own view: an HR sample re-renders only
+            // this slot and the header BPM, never the circles.
+            ControlsZoneSlot(hrCalculator: hrCalculator)
+                .padding(.top, WatchScale.pt(10))
             // No hint: the page dots show the pages (watch plan step 3).
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,6 +84,53 @@ struct ControlsPage: View, WorkoutPage {
             .frame(width: diameter, height: diameter)
             .background(fill, in: Circle())
             .contentShape(Circle())
+    }
+}
+
+/// Header BPM (reads HR, so it is kept out of `ControlsPage`).
+private struct ControlsHeartRate: View {
+    @Environment(WatchWorkoutManager.self) var workoutManager
+    let size: CGFloat
+
+    var body: some View {
+        let hr = workoutManager.heartRate
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(hr > 0 ? "\(hr)" : "\u{2014}")
+                .font(.system(size: size, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(ShuttlXColor.metricHeartRate)
+                .fixedSize()
+            Text("BPM")
+                .font(.system(size: WatchScale.text(10), weight: .bold))
+                .foregroundStyle(ShuttlXColor.metricHeartRate.opacity(0.7))
+                .fixedSize()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(hr > 0 ? "Heart rate \(hr) beats per minute" : "Heart rate no data")
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// Under the circles: "Ease off" or the no-HR banner when one applies (it wins the
+/// slot), else the EASY / STEADY / HARD capsule at the Workout page's size (V1.2).
+/// No limit and no age, or effort-only: nothing.
+private struct ControlsZoneSlot: View, WorkoutPage {
+    @Environment(WatchWorkoutManager.self) var workoutManager
+    let hrCalculator: HeartRateZoneCalculator
+
+    var body: some View {
+        #if DEBUG
+        let _ = BodyCounter.hit("ControlsZoneSlot")
+        #endif
+        let labelSize = max(10, screenHeight * 0.08)
+        if isHighIntensityWarning {
+            highIntensityWarningView(labelSize: labelSize)
+                .padding(.horizontal, 8)
+        } else if workoutManager.noHeartRateDetected {
+            noHeartRateBanner(labelSize: labelSize)
+        } else if let word = heartZoneWord {
+            zoneCapsule(word)
+        }
     }
 }
 

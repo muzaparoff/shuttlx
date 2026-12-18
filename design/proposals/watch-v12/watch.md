@@ -2,7 +2,9 @@
 
 Owner request (2026-12-18): implement every NEW idea from the V1 watch page (https://claude.ai/artifact/ArGHHGPmwRuzJ4dCNPQaAY) that V1.1 left out. Step dots, gym rest rings and the effort ring already shipped in V1.1 (v1.19.0). The iPhone page's NEW items all shipped with iPhone V1.1.
 
-The zone capsule on the Controls page is NOT in this step: the owner wants a mockup first (V1.1 decision was "no capsule on Controls").
+The zone capsule on the Controls page was not in the first V1.2 step (V1.1 decision was "no capsule on Controls"); see the note below.
+
+**V1.2 note (2026-12-18, owner approved): Controls zone capsule.** The EASY / STEADY / HARD word as an outlined `StatusCapsule` centred under Pause / End, same size and heart reference as the free-run Workout page (`resolvedHeartLimit`, 70 / 90 %). The "Ease off" or no-HR banner takes the slot and hides it; no limit and no age, or effort-only: nothing; not on Always-On. Circles unchanged (68 / 86 pt). 40 mm: capsule y142 to y161 of 197 (36 pt free below); 46 mm: y180 to y203 of 248 (45 pt free).
 
 All V1.1 rules stay binding (`.claude/rules/watchos.md`, `design/proposals/watch-v11/watch.md`): sizes solved, never scaled; 10 pt text floor; 44 pt targets; HR and the safety banner never leave the screen; no idle animations, Always-On static; bottom inset `max(10, h*0.055)`; one numeral font (system, rounded, `.monospacedDigit()`); describe, never diagnose (`.claude/rules/wording.md`).
 
