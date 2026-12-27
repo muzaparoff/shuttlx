@@ -53,6 +53,10 @@ struct PaceZoneDistribution: Identifiable {
     let zone: String
     let duration: TimeInterval
     let percentage: Double
+    /// "5'30\"–6'30\"/km" in the user's unit.
+    let range: String
+    /// "5 minutes 30 to 6 minutes 30 per kilometre" for VoiceOver.
+    let spokenRange: String
 }
 
 // MARK: - Analytics Engine (Pure Functions)
@@ -238,17 +242,15 @@ enum AnalyticsEngine {
 
     // MARK: - Pace Zones
 
-    /// Distribution of time in pace zones based on km split data and segment data.
-    /// Zones: Easy (>6:30/km), Moderate (5:30-6:30), Tempo (4:45-5:30),
-    /// Threshold (4:00-4:45), Interval (<4:00/km)
-    static func paceZones(sessions: [TrainingSession]) -> [PaceZoneDistribution] {
-        var zonesDuration: [String: TimeInterval] = [
-            "Easy": 0,
-            "Moderate": 0,
-            "Tempo": 0,
-            "Threshold": 0,
-            "Interval": 0
-        ]
+    /// The five pace bands, slowest first, the single source for names, bounds and range labels.
+    /// `from` = inclusive lower bound in sec/km; a band ends where the previous (slower) one starts.
+    private static let paceBands: [(name: String, from: TimeInterval)] = [
+        ("Easy", 390), ("Moderate", 330), ("Tempo", 285), ("Threshold", 240), ("Interval", 0)
+    ]
+
+    /// Distribution of time in pace zones based on km split data and segment data (bands: `paceBands`).
+    static func paceZones(sessions: [TrainingSession], unit: DistanceUnit = .current) -> [PaceZoneDistribution] {
+        var zonesDuration: [String: TimeInterval] = [:]
 
         for session in sessions {
             // Use km splits if available
@@ -268,15 +270,34 @@ enum AnalyticsEngine {
         let totalDuration = zonesDuration.values.reduce(0, +)
         guard totalDuration > 0 else { return [] }
 
-        let orderedZones = ["Easy", "Moderate", "Tempo", "Threshold", "Interval"]
-        return orderedZones.compactMap { zone in
-            let duration = zonesDuration[zone] ?? 0
+        return paceBands.enumerated().compactMap { i, band in
+            let duration = zonesDuration[band.name] ?? 0
             guard duration > 0 else { return nil }
+            let upper: TimeInterval? = i == 0 ? nil : paceBands[i - 1].from  // slow edge = where the slower band starts
+            let (range, spoken) = paceRangeLabels(from: band.from, upTo: upper, unit: unit)
             return PaceZoneDistribution(
-                zone: zone,
+                zone: band.name,
                 duration: duration,
-                percentage: (duration / totalDuration) * 100
+                percentage: (duration / totalDuration) * 100,
+                range: range,
+                spokenRange: spoken
             )
+        }
+    }
+
+    /// `from` = fast edge (0 = none), `upTo` = slow edge (nil = none), both sec/km.
+    private static func paceRangeLabels(from: TimeInterval, upTo: TimeInterval?, unit: DistanceUnit) -> (String, String) {
+        func text(_ s: TimeInterval) -> String { FormattingUtils.formatPace(s, unit: unit) }
+        func spoken(_ s: TimeInterval) -> String {
+            let t = Int(s * unit.km)
+            return t % 60 == 0 ? "\(t / 60) minutes" : "\(t / 60) minutes \(t % 60)"
+        }
+        let per = " per " + unit.name
+        switch (from > 0, upTo) {
+        case (true, nil):      return ("\(text(from))+" + unit.paceSuffix, "slower than \(spoken(from))" + per)
+        case (false, let up?): return ("<\(text(up))" + unit.paceSuffix, "faster than \(spoken(up))" + per)
+        case (true, let up?):  return ("\(text(from))–\(text(up))" + unit.paceSuffix, "\(spoken(from)) to \(spoken(up))" + per)
+        default:               return ("", "")
         }
     }
 
@@ -415,13 +436,7 @@ enum AnalyticsEngine {
     }
 
     private static func paceZoneName(secondsPerKm: TimeInterval) -> String {
-        switch secondsPerKm {
-        case ..<240:    return "Interval"   // < 4:00/km
-        case 240..<285: return "Threshold"  // 4:00 - 4:45/km
-        case 285..<330: return "Tempo"      // 4:45 - 5:30/km
-        case 330..<390: return "Moderate"   // 5:30 - 6:30/km
-        default:        return "Easy"       // > 6:30/km
-        }
+        paceBands.first { secondsPerKm >= $0.from }?.name ?? "Interval"
     }
 }
 

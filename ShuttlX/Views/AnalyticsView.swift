@@ -570,22 +570,33 @@ struct AnalyticsView: View {
 
     // MARK: - Pace Zones Chart
 
+    @ScaledMetric(relativeTo: .caption2) private var paceNameWidth: CGFloat = 96
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Accessibility sizes: zone name above its bar instead of beside it.
+    private var stacked: Bool { dynamicTypeSize.isAccessibilitySize }
+
     @ViewBuilder
     private var paceZoneChart: some View {
         if !paceZones.isEmpty {
             let chartStyle = themeManager.current.chartStyle
-            let a11yLabel = paceZones.map { "\($0.zone) \(String(format: "%.0f", $0.percentage)) percent" }.joined(separator: ", ")
+            let a11yLabel = paceZones.map { "\($0.zone), \($0.spokenRange), \(String(format: "%.0f", $0.percentage)) percent" }.joined(separator: ", ")
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Pace Zones")
                     .font(ShuttlXFont.cardTitle)
 
                 ForEach(paceZones) { zone in
-                    HStack(spacing: 8) {
-                        Text(zone.zone)
-                            .font(ShuttlXFont.cardCaption)
-                            .frame(width: 70, alignment: .leading)
+                    (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(zone.zone)
+                                .font(ShuttlXFont.cardCaption)
+                            Text(zone.range)
+                                .font(ShuttlXFont.microLabel)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(width: stacked ? nil : paceNameWidth, alignment: .leading)   // wraps, never clips
 
+                        HStack(spacing: 8) {
                         GeometryReader { geo in
                             RoundedRectangle(cornerRadius: 4)
                                 .fill(paceZoneBarColor(zone: zone.zone, chartStyle: chartStyle))
@@ -596,23 +607,13 @@ struct AnalyticsView: View {
                         Text(String(format: "%.0f%%", zone.percentage))
                             .font(ShuttlXFont.microLabel)
                             .foregroundStyle(.secondary)
-                            .frame(width: 36, alignment: .trailing)
+                            .frame(width: stacked ? nil : 36, alignment: .trailing)
+                            .fixedSize(horizontal: true, vertical: false)
                             .monospacedDigit()
+                        }
                     }
                     .accessibilityHidden(true)
                 }
-
-                // Legend for pace ranges
-                HStack(spacing: 0) {
-                    ForEach(["<4:00", "4-4:45", "4:45-5:30", "5:30-6:30", ">6:30"], id: \.self) { label in
-                        Text(label)
-                            .font(ShuttlXFont.microLabel)
-                            .foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.top, 4)
-                .accessibilityHidden(true)
             }
             .padding(16)
             .timelineCard()
