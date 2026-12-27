@@ -1581,11 +1581,17 @@ class WatchSyncCoordinator: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Fixed id for the fallback: it is never saved, so a random id changed on every
+    /// launch and its sessions' `templateID` never matched (no "Last:" in Mixed).
+    private static let fallbackTemplateID = UUID(uuid: (0x51, 0x1C, 0x4B, 0x1E, 0x00, 0x00, 0x40, 0x00,
+                                                        0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01))
+
     /// Provides a default interval template when no iPhone-synced templates are available
     private func loadFallbackTemplates() {
         guard workoutTemplates.isEmpty else { return }
         workoutTemplates = [
             WorkoutTemplate(
+                id: Self.fallbackTemplateID,
                 name: "Quick Intervals",
                 intervals: [
                     IntervalStep(type: .work, duration: 60, label: "Run"),
